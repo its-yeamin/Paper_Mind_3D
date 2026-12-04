@@ -4,13 +4,17 @@ import { draw } from "./draw.js";
 import { createImagePlane, disposeImagePlane } from "./imagePlane.js";
 import { applyCanvasHomeState, canvas, getCanvasHomeState } from "./Canvas.vue";
 import { clearSweepShapeMeshes, clearSweepShapeState } from "./sweepShape.js";
+import { guideState, restoreGuides } from "./drawingGuides.js";
+import { getShots, restoreShots } from "./cameraShots.js";
+import { undoManager, undoRedoComponent } from "./UndoRedo.vue";
+import { getStage, restoreStage } from "./stage.js";
+import { clearSelection } from "./strokeEditing.js";
 
 const DB_NAME = "penzil-projects";
 const DB_VERSION = 1;
 const STORE_NAME = "projects";
 const ACTIVE_PROJECT_KEY = "penzil-active-project-id";
 const PROJECT_VERSION = 3;
-const RECENT_LIMIT = 3;
 
 let autosaveTimer;
 let restoringProject = false;
@@ -110,39 +114,6 @@ function runTransaction(mode, callback) {
   );
 }
 
-function pruneStoredProjects() {
-  return openDatabase()
-    .then(
-      (db) =>
-        new Promise((resolve, reject) => {
-          const transaction = db.transaction(STORE_NAME, "readwrite");
-          const store = transaction.objectStore(STORE_NAME);
-          const request = store.getAll();
-
-          request.onsuccess = () => {
-            const records = (request.result || []).sort(
-              (a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0)
-            );
-            records.slice(RECENT_LIMIT).forEach((record) => {
-              store.delete(record.id);
-            });
-          };
-
-          transaction.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          transaction.onerror = () => {
-            db.close();
-            reject(transaction.error);
-          };
-        })
-    )
-    .catch((error) => {
-      console.warn("Could not prune old projects", error);
-    });
-}
-
 function serializeVector(vector) {
   return {
     x: vector.x,
@@ -239,6 +210,7 @@ function serializeStrokeObject(obj) {
   return {
     vertices: Array.from(obj.geometry.points),
     stroke: obj.userData.stroke,
+    group: obj.userData.group || "default",
     fill: obj.userData.fill,
     mirrorOn: false,
     position: serializeVector(position),
@@ -306,6 +278,9 @@ export function serializeProject() {
     cameraHome: serializeVector(cameraHomeTarget),
     strokes,
     images,
+    guides: guideState().guides,
+    shots: getShots(),
+    stage: getStage(),
   };
 }
 
@@ -317,6 +292,8 @@ function createEmptyProject(name) {
     savedAt: new Date().toISOString(),
     strokes: [],
     images: [],
+    guides: [],
+    shots: [],
   };
 }
 
@@ -339,6 +316,9 @@ export function normalizeProject(data) {
       version: 1,
       savedAt: undefined,
       strokes: data,
+      images: [],
+      guides: [],
+      shots: [],
     };
   }
 
@@ -351,11 +331,20 @@ export function normalizeProject(data) {
     cameraHome: data?.cameraHome,
     strokes: Array.isArray(data?.strokes) ? data.strokes : [],
     images: Array.isArray(data?.images) ? data.images : [],
+    guides: Array.isArray(data?.guides) ? data.guides : [],
+    shots: Array.isArray(data?.shots) ? data.shots : [],
+    stage: data?.stage,
   };
 }
 
 export function clearProjectScene() {
   clearSweepShapeMeshes();
+  undoManager.clear();
+  undoRedoComponent?.updateUi();
+  clearSelection();
+  restoreStage();
+  restoreGuides([], true);
+  restoreShots([], true);
 
   const projectObjects = scene.children.filter(
     (obj) =>
@@ -391,6 +380,8 @@ export function restoreProject(data, replace = true) {
   if (replace) {
     clearProjectScene();
   }
+  restoreGuides(project.guides, false);
+  restoreShots(project.shots, false);
 
   project.strokes.forEach((line) => {
     draw.fromVertices(
@@ -411,7 +402,8 @@ export function restoreProject(data, replace = true) {
             quaternion: deserializeQuaternion(line.canvas.quaternion),
             scale: deserializeVector(line.canvas.scale),
           }
-        : undefined
+        : undefined,
+      line.group
     );
   });
 
@@ -439,6 +431,7 @@ export function restoreProject(data, replace = true) {
           },
     });
   });
+  if (replace) restoreStage(project.stage);
 
   const home = deserializeHomeState(project.home);
   if (home) {
@@ -471,23 +464,23 @@ export function saveCurrentProject() {
   }
 
   const project = serializeProject();
+  const projectId = activeProjectId;
 
-  return runTransaction("readwrite", (store) => store.get(activeProjectId))
+  return runTransaction("readonly", (store) => store.get(projectId))
     .then((record) => {
       project.name = normalizeProjectName(record?.name || record?.project?.name);
       const fileHandle = record?.fileHandle;
 
       return runTransaction("readwrite", (store) =>
         store.put({
-          id: activeProjectId,
+          id: projectId,
           name: project.name,
           updatedAt: project.savedAt,
           project,
           fileHandle,
         })
       )
-        .then(() => writeProjectToFileHandle(fileHandle, project))
-        .then(() => pruneStoredProjects());
+        .then(() => writeProjectToFileHandle(fileHandle, project));
     })
     .catch((error) => {
       console.warn("Could not save project locally", error);
@@ -499,8 +492,16 @@ export function scheduleAutoSave() {
 
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => {
+    autosaveTimer = undefined;
     saveCurrentProject();
   }, 800);
+}
+
+export function flushAutoSave() {
+  if (!autosaveTimer) return Promise.resolve();
+  clearTimeout(autosaveTimer);
+  autosaveTimer = undefined;
+  return saveCurrentProject();
 }
 
 export function loadCurrentProject() {
@@ -527,7 +528,6 @@ export function listRecentProjects() {
     .then((records) =>
       records
         .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
-        .slice(0, RECENT_LIMIT)
         .map((record) => ({
           id: record.id,
           name: normalizeProjectName(record.name || record.project?.name),
@@ -540,7 +540,8 @@ export function listRecentProjects() {
     });
 }
 
-export function createNewProject(name, fileHandle) {
+export async function createNewProject(name, fileHandle) {
+  await flushAutoSave();
   const id = createProjectId();
   const project = createEmptyProject(name);
 
@@ -564,11 +565,11 @@ export function createNewProject(name, fileHandle) {
       fileHandle,
     })
   )
-    .then(() => writeProjectToFileHandle(fileHandle, project))
-    .then(() => pruneStoredProjects());
+    .then(() => writeProjectToFileHandle(fileHandle, project));
 }
 
-export function createProjectFromBackup(data, name) {
+export async function createProjectFromBackup(data, name) {
+  await flushAutoSave();
   const id = createProjectId();
   const project = normalizeProject(data);
   project.name = normalizeProjectName(name || project.name);
@@ -587,10 +588,11 @@ export function createProjectFromBackup(data, name) {
       project,
       fileHandle: undefined,
     })
-  ).then(() => pruneStoredProjects());
+  );
 }
 
-export function openRecentProject(id) {
+export async function openRecentProject(id) {
+  await flushAutoSave();
   return runTransaction("readonly", (store) => store.get(id)).then((record) => {
     if (!record) return false;
 

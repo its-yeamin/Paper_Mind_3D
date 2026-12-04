@@ -92,6 +92,8 @@ export default {
   border-radius: 8px;
   background: #ffffff;
   color: #1c1c1e;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
 }
 
 h1,

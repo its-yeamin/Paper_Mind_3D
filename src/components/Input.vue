@@ -7,6 +7,7 @@
     @touchstart="handleInput"
     @touchmove="handleInput"
     @touchend="handleInput"
+    @touchcancel="handleInput"
     @mousedown="handleInput"
     @mousemove="handleInput"
     @mouseup="handleInput"
@@ -108,6 +109,13 @@ import { select } from "./select.js";
 import * as THREE from "three";
 import { canvas, controls } from "./Canvas.vue";
 import { renderer, scene, camera, vm } from "../App.vue";
+import {
+  startGuideDraft, moveGuideDraft, finishGuideDraft, cancelGuideDraft, pickLoftStroke,
+} from "./drawingGuides.js";
+import { drawingSurface } from "./stage.js";
+import { startStrokeEdit, moveStrokeEdit, finishStrokeEdit, cancelStrokeEdit } from "./strokeEditing.js";
+
+const shapeModes = ["line", "ellipse", "arc"];
 
 export default {
   name: "Input",
@@ -139,12 +147,48 @@ export default {
     selectedTool: String,
     toolEnabled: Boolean,
     strokePlaneRestoreEnabled: Boolean,
+    guideMode: String,
+    smoothing: Number,
+    editMode: String,
+    editRadius: Number,
+    editStrength: Number,
     mirror: [Boolean, String],
     stroke: [Object],
     fill: [Object],
   },
-  emits: ["mouse-coordinates"],
+  emits: ["mouse-coordinates", "guide-finished"],
   methods: {
+    cancelForGesture() {
+      cancelGuideDraft();
+      cancelStrokeEdit();
+      if (!this.mouse.down) return;
+      if (this.selectedTool === "draw" && !this.movingCanvas && !this.guideMode && !this.editMode) draw.onCancel();
+      if (this.selectedTool === "select" && !this.guideMode) select.onCancel();
+      this.mouse.down = false;
+      this.mouse.eventCancelled = true;
+      vm.syncGuideCanvas();
+    },
+    drawShape() {
+      const end = new THREE.Vector2(this.mouse.tx, this.mouse.ty);
+      const start = this.shapeStart;
+      if (!start || start.distanceToSquared(end) < 0.00001) return;
+      const mode = this.editMode;
+      const ellipse = mode !== "line";
+      const center = start.clone().add(end).multiplyScalar(0.5);
+      const radius = end.clone().sub(start).multiplyScalar(0.5);
+      if (ellipse && (Math.abs(radius.x) < 0.002 || Math.abs(radius.y) < 0.002)) return;
+      draw.onStart(0, 0, 0, 0, true, this.mirror, this.stroke, this.fill);
+      const steps = ellipse ? 64 : 24;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const angle = t * (mode === "arc" ? Math.PI : Math.PI * 2);
+        const point = ellipse
+          ? new THREE.Vector2(center.x + radius.x * Math.cos(angle), center.y + radius.y * Math.sin(angle))
+          : start.clone().lerp(end, t);
+        draw.onMove(point.x, point.y, 0, this.mouse.force, true);
+      }
+      draw.onEnd(this.mirror);
+    },
     isPenPointer: function (event) {
       return event.pointerType === "pen" && event.isPrimary !== false;
     },
@@ -300,6 +344,15 @@ export default {
         this.mouse.eventCancelled = false;
         this.mouse.multiTouched = false;
         this.movingCanvas = false;
+        if (this.editMode) {
+          if (shapeModes.includes(this.editMode)) this.shapeStart = new THREE.Vector2(this.mouse.tx, this.mouse.ty);
+          else startStrokeEdit(this.editMode, this.mouse.cx, this.mouse.cy, this.editRadius, this.editStrength);
+          return;
+        }
+        if (this.guideMode) {
+          if (this.guideMode !== "loft") startGuideDraft(this.guideMode, this.mouse.tx, this.mouse.ty);
+          return;
+        }
         let raycaster;
         switch (this.selectedTool) {
           case "draw":
@@ -308,7 +361,9 @@ export default {
               new THREE.Vector2(this.mouse.tx, this.mouse.ty),
               camera
             );
-            if (this.isTransformHandleHit(raycaster)) {
+            if (drawingSurface(canvas) !== canvas) {
+              draw.onStart(this.mouse.tx, this.mouse.ty, 0, this.mouse.force, true, this.mirror, this.stroke, this.fill, this.smoothing);
+            } else if (this.isTransformHandleHit(raycaster)) {
               this.movingCanvas = true;
               return;
             } else {
@@ -389,7 +444,8 @@ export default {
                 true,
                 this.mirror,
                 this.stroke,
-                this.fill
+                this.fill,
+                this.smoothing
               );
             }
             break;
@@ -447,6 +503,14 @@ export default {
 
       if (this.mouse.down) {
         if (this.isPrimaryInputMove(event)) {
+          if (this.editMode) {
+            if (!shapeModes.includes(this.editMode)) moveStrokeEdit(this.mouse.cx, this.mouse.cy);
+            return;
+          }
+          if (this.guideMode) {
+            moveGuideDraft(this.mouse.tx, this.mouse.ty);
+            return;
+          }
           switch (this.selectedTool) {
             case "draw":
               if (this.movingCanvas === false) {
@@ -490,6 +554,36 @@ export default {
 
       if (!event.pointerType && event.button && event.button != 0) return;
       if (!this.mouse.down && !this.mouse.multiTouched && !this.mouse.eventCancelled) return;
+
+      if (this.editMode) {
+        if (this.mouse.down && !this.mouse.multiTouched && !this.mouse.eventCancelled) {
+          if (shapeModes.includes(this.editMode)) this.drawShape();
+          else finishStrokeEdit(this.mouse.cx, this.mouse.cy);
+        } else {
+          cancelStrokeEdit();
+        }
+        this.shapeStart = undefined;
+        this.mouse.down = false;
+        this.mouse.multiTouched = false;
+        this.mouse.eventCancelled = false;
+        return;
+      }
+      if (this.guideMode) {
+        if (!this.mouse.multiTouched && !this.mouse.eventCancelled && this.mouse.down) {
+          if (this.guideMode === "loft") {
+            pickLoftStroke(this.mouse.tx, this.mouse.ty);
+          } else {
+            moveGuideDraft(this.mouse.tx, this.mouse.ty);
+            if (finishGuideDraft()) this.$emit("guide-finished");
+          }
+        } else {
+          cancelGuideDraft();
+        }
+        this.mouse.down = false;
+        this.mouse.multiTouched = false;
+        this.mouse.eventCancelled = false;
+        return;
+      }
 
       if (this.mouse.multiTouched || this.mouse.eventCancelled) {
         if (controls.enabled === true && canvas.visible === true) {
@@ -556,7 +650,6 @@ export default {
             this.onMove(event);
             break;
           case "pointerup":
-          case "pointercancel":
             if (this.toolEnabled === false) {
               this.$emit("mouse-coordinates", {
                 x: this.mouse.tx,
@@ -565,9 +658,11 @@ export default {
             }
             this.releasePointerCapture(event);
             this.onEnd(event);
-            if (event.type === "pointercancel") {
-              this.penHover.active = false;
-            }
+            break;
+          case "pointercancel":
+            this.releasePointerCapture(event);
+            this.cancelForGesture();
+            this.penHover.active = false;
             break;
           default:
           //nothing;
@@ -594,6 +689,9 @@ export default {
             });
           }
           this.onEnd(event);
+          break;
+        case "touchcancel":
+          this.cancelForGesture();
           break;
         case "mousedown":
           this.onStart(event);

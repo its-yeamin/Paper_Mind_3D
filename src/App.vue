@@ -7,8 +7,8 @@
     :cameraZoomPercent="cameraZoomPercent"
     @camera-zoom="setCameraZoom"
   />
-  <tool-selector @selected-tool="setSelectedTool" :selectedTool="tool" />
-  <line-settings @stroke="setStroke" @fill="setFill" :selectedTool="tool" />
+  <tool-selector v-if="!viewOnly" @selected-tool="setSelectedTool" :selectedTool="tool" />
+  <line-settings v-if="!viewOnly" ref="brushSettings" @stroke="setStroke" @fill="setFill" :selectedTool="tool" />
   <transorm-toolbar
     :top="transformToolbar.top"
     :left="transformToolbar.left"
@@ -16,15 +16,22 @@
     :display="transformToolbar.display"
     :selectedTool="tool"
   />
-  <undo-redo @selected-tool="setSelectedTool" ref="undoRedo" />
+  <undo-redo v-show="!viewOnly" @selected-tool="setSelectedTool" ref="undoRedo" />
   <Input
+    ref="drawingInput"
     @mouse-coordinates="setMouseCoordinates"
     :selectedTool="tool"
     :mirror="mirror"
     :stroke="stroke"
     :fill="fill"
-    :toolEnabled="toolEnabled"
+    :toolEnabled="toolEnabled && !viewOnly"
     :stroke-plane-restore-enabled="strokePlaneRestoreEnabled"
+    :guide-mode="guideMode"
+    :smoothing="strokeSmoothing"
+    :edit-mode="editMode"
+    :edit-radius="editRadius"
+    :edit-strength="editStrength"
+    @guide-finished="finishGuideMode"
   />
   <Canvas
     ref="raycastCanvas"
@@ -38,9 +45,21 @@
     :mirror="mirror"
     :mouse="mouse"
   />
-  <Menu @modal-set="setModal" ref="dotdotdot" />
+  <Menu v-if="!viewOnly" @modal-set="setModal" @projects="showProjects" ref="dotdotdot" />
   <Share @modal-set="setModal" @preview="setPreview" ref="share" />
-  <show-tutorial @modal-set="setModal" :show="showTutorialButton" />
+  <show-tutorial v-if="!viewOnly" @modal-set="setModal" :show="showTutorialButton" />
+  <a v-if="viewOnly" class="exit-view" :href="baseUrl">Open editor</a>
+  <drawing-guides v-if="!projectStartVisible && !viewOnly" :open="editorPanel === 'guides'"
+    :mode="guideMode" :smoothing="strokeSmoothing" :mirror="mirror"
+    @toggle="toggleEditorPanel('guides')" @mode="setGuideMode" @smoothing="strokeSmoothing = $event" @mirror="mirror = $event" />
+  <camera-shots v-if="!projectStartVisible" :open="editorPanel === 'shots'"
+    @toggle="toggleEditorPanel('shots')" />
+  <stroke-tools v-if="!projectStartVisible && !viewOnly" :open="editorPanel === 'edit'"
+    :mode="editMode" :radius="editRadius" :strength="editStrength" :stroke="stroke" :fill="fill"
+    @toggle="toggleEditorPanel('edit')" @mode="setEditMode"
+    @radius="editRadius = $event" @strength="editStrength = $event" />
+  <stage-tools v-if="!projectStartVisible && !viewOnly" :open="editorPanel === 'stage'"
+    @toggle="toggleEditorPanel('stage')" />
   <project-start
     v-if="projectStartVisible"
     :recentProjects="recentProjects"
@@ -82,11 +101,23 @@ import Modal from "./components/Modal.vue";
 import VideoExportPreview from "./components/VideoExportPreview.vue";
 import ShowTutorial from "./components/ShowTutorial.vue";
 import ProjectStart from "./components/ProjectStart.vue";
+import DrawingGuides from "./components/DrawingGuides.vue";
+import CameraShots from "./components/CameraShots.vue";
+import { stopShots } from "./components/cameraShots.js";
+import { loadGeometryKernel } from "./components/geometryKernel.js";
+import StrokeTools from "./components/StrokeTools.vue";
+import StageTools from "./components/StageTools.vue";
+import { readViewLink } from "./components/viewLinks.js";
+import { cancelStrokeEdit, clearSelection } from "./components/strokeEditing.js";
+import { drawingSurface } from "./components/stage.js";
+import { activeGuide, activateGuide, cancelGuideDraft, clearLoftSelection, GUIDE_LAYER } from "./components/drawingGuides.js";
 import {
   createNewProject,
   listRecentProjects,
   openRecentProject,
   scheduleAutoSave,
+  flushAutoSave,
+  restoreProject,
 } from "./components/projectStorage.js";
 
 export let renderer = new THREE.WebGLRenderer({
@@ -133,6 +164,10 @@ export default {
     VideoExportPreview,
     ShowTutorial,
     ProjectStart,
+    DrawingGuides,
+    CameraShots,
+    StrokeTools,
+    StageTools,
   },
   data() {
     return {
@@ -158,6 +193,14 @@ export default {
       projectStartVisible: true,
       recentProjects: [],
       strokePlaneRestoreEnabled: false,
+      guideMode: "",
+      strokeSmoothing: 0,
+      editorPanel: "",
+      viewOnly: false,
+      baseUrl: process.env.BASE_URL,
+      editMode: "",
+      editRadius: 28,
+      editStrength: 0.45,
       touchGesture: {
         active: false,
         x: 0,
@@ -169,10 +212,12 @@ export default {
   emits: ["modal-set", "selected-canvas-shape"],
   methods: {
     init: function () {
+      loadGeometryKernel();
       CameraControls.install({ THREE: THREE });
       main = document.getElementById("threed");
+      main.addEventListener("pointerdown", stopShots);
 
-      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setClearColor(0x000000, 0); // the default
       renderer.setSize(window.innerWidth, window.innerHeight);
       main.appendChild(renderer.domElement);
@@ -187,11 +232,13 @@ export default {
       drawingScene = new THREE.Scene(); //this scene is only used for rendering lines as they are being drawn. Lines are then moved to the main scene.
 
       const grid = new InfiniteGridHelper(1, 10, new THREE.Color(0x0000ff), 40);
+      grid.name = "groundGrid";
       scene.add(grid);
       this.addGridGuide();
 
       camera.layers.enable(0); // enabled by default
       camera.layers.enable(1);
+      camera.layers.enable(GUIDE_LAYER);
       camera.zoom = 3;
       camera.position.set(5, 5, 10);
 
@@ -356,11 +403,14 @@ export default {
 
       this.$.refs.raycastCanvas.setUp();
       this.$.refs.raycastCanvas.resetTransformation();
+      window.addEventListener("paper-mind-guides", this.syncGuideCanvas);
       this.loadProjectStart();
 
       window.addEventListener("resize", this.onWindowResize);
       window.addEventListener("orientationchange", this.onWindowResize);
-      window.addEventListener("penzil-project-change", scheduleAutoSave);
+      window.addEventListener("penzil-project-change", () => {
+        if (!this.viewOnly) scheduleAutoSave();
+      });
       window.addEventListener("penzil-home-restore", this.restoreProjectHome);
       this.onWindowResize();
 
@@ -437,6 +487,7 @@ export default {
     },
     handleCanvasTouchStart: function (event) {
       if (event.touches.length !== 2 || !cameraControls?.enabled) return;
+      this.$refs.drawingInput.cancelForGesture();
 
       const gesture = this.getTwoFingerGesture(event);
       this.touchGesture = {
@@ -472,6 +523,7 @@ export default {
       });
 
       if (touchPointers.size < 2) return;
+      this.$refs.drawingInput.cancelForGesture();
 
       const gesture = this.getPointerGesture();
       this.touchGesture = {
@@ -533,11 +585,33 @@ export default {
         this.resetCanvasPointerGesture();
       }
     },
-    loadProjectStart: function () {
+    async loadProjectStart() {
+      if (location.hash.startsWith("#view=")) {
+        try {
+          const project = await readViewLink();
+          restoreProject(project);
+          this.viewOnly = true;
+          this.projectStartVisible = false;
+          document.getElementById("app").classList.add("viewer-only");
+          canvas.visible = false;
+          controls.visible = false;
+          renderer.render(scene, camera);
+          return;
+        } catch {
+          this.setGuideMode("");
+        }
+      }
       listRecentProjects().then((projects) => {
         this.recentProjects = projects;
         this.projectStartVisible = true;
       });
+    },
+    async showProjects() {
+      await flushAutoSave();
+      this.editorPanel = "";
+      this.setEditMode("");
+      this.setGuideMode("");
+      this.loadProjectStart();
     },
     startNewProject: function ({ name, fileHandle }) {
       createNewProject(name, fileHandle).then(() => {
@@ -634,6 +708,9 @@ export default {
       }
     },
     setSelectedTool: function (val) {
+      this.setGuideMode("");
+      this.setEditMode("");
+      if (this.tool === val) return;
       this.tool = val;
 
       if (this.tool === "erase") {
@@ -675,6 +752,37 @@ export default {
       });
 
       this.$.refs.undoRedo.updateUi();
+      this.syncGuideCanvas();
+    },
+    setGuideMode(mode) {
+      cancelGuideDraft();
+      if (mode !== "loft") clearLoftSelection();
+      if (mode && this.tool !== "draw") this.setSelectedTool("draw");
+      this.guideMode = mode;
+    },
+    finishGuideMode() {
+      this.setSelectedTool("draw");
+    },
+    setEditMode(mode) {
+      cancelStrokeEdit();
+      this.editMode = mode;
+    },
+    toggleEditorPanel(panel) {
+      const next = this.editorPanel === panel ? "" : panel;
+      if (next !== "guides") this.setGuideMode("");
+      if (next !== "shots") stopShots();
+      if (next !== "edit") {
+        this.setEditMode("");
+        clearSelection();
+      }
+      this.editorPanel = next;
+    },
+    syncGuideCanvas() {
+      const editor = this.$refs.raycastCanvas;
+      const usesCanvas = drawingSurface(canvas) === canvas;
+      canvas.visible = usesCanvas && this.tool !== "erase" && editor.visible;
+      controls.visible = usesCanvas && this.tool === "draw" && editor.visible && editor.transformationEnabled;
+      renderer.render(scene, camera);
     },
     setToolEnabled: function (val) {
       this.toolEnabled = val;
@@ -687,6 +795,7 @@ export default {
     },
     setSelectedCanvasShape: function (val) {
       this.canvasShape = val;
+      if (activeGuide()) activateGuide(null);
     },
     setSelectedTool_internal: function (val) {
       //this is a version without undo so that it can be called by the setCenter tool
@@ -769,12 +878,12 @@ export default {
     },
   },
   mounted() {
+    vm = this;
     this.init();
     this.animate();
 
     // this.mirror = "x";
 
-    vm = this;
     this.cameraResetDisabled = false; //this is an override, I'm not quite sure what sets it to true on mount
 
     //check if we need to display the tutorial
@@ -888,6 +997,10 @@ a:hover {
 .grid-guide-toggle.active {
   background-color: #ffe8b3;
 }
+.viewer-only .canvasSettings, .viewer-only .grid-guide-toggle { display: none; }
+.exit-view { position: absolute; z-index: 8; left: 12px; bottom: 12px; padding: 10px 12px; border-radius: 6px; background: #fff; }
+.paper-mind-ar { position: fixed; z-index: 1002; left: 12px; right: 12px; bottom: 12px; padding: 12px; border-radius: 8px; background: #fff; color: #242424; }
+.paper-mind-ar button { min-height: 44px; margin-left: 12px; }
 
 @media (min-width: 320px) and (max-width: 480px) {
   #viewport {

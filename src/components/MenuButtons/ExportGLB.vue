@@ -27,7 +27,7 @@ export default {
 
       scene.children.forEach((obj) => {
         if (
-          obj != undefined &&
+          obj != undefined && obj.visible &&
           obj.geometry &&
           obj.geometry.type == "MeshLine" &&
           obj.layers.mask == 2 &&

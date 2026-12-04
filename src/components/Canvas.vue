@@ -68,6 +68,7 @@
       >
         <img src="@/assets/icons/translate.svg" alt="Move mode" />
       </span>
+      <span class="icon-and-label shape-text-icon" v-if="['cone', 'pyramid', 'ring'].includes(shape)">{{ shape }}</span>
       <span
         class="icon-and-label"
         v-bind:class="[mode === 'scale' ? 'active' : '']"
@@ -738,35 +739,32 @@ export default {
         if (!file) return;
 
         let reader = new FileReader();
-        reader.onload = (readerEvent) => {
-          let image = new Image();
-          image.onload = () => {
-            let maxSize = 5;
-            let aspect = image.width / image.height;
-            let width = aspect >= 1 ? maxSize : maxSize * aspect;
-            let height = aspect >= 1 ? maxSize / aspect : maxSize;
-            let canvasData = this.getCurrentCanvasData();
-            let mesh = createImagePlane({
-              src: readerEvent.target.result,
-              width,
-              height,
-              position: canvasData.position,
-              quaternion: canvasData.quaternion,
-              scale: canvasData.scale,
-              canvas: canvasData,
-            });
-
-            this.selectImage(mesh);
-            this.updateImagePresentation();
-            window.dispatchEvent(new CustomEvent("penzil-project-change"));
-          };
-          image.src = readerEvent.target.result;
-        };
+        reader.onload = () => this.importImageSource(reader.result);
         reader.readAsDataURL(file);
         document.body.removeChild(input);
       };
 
       input.click();
+    },
+    importImageSource(source) {
+      const image = new Image();
+      image.onload = () => {
+        const aspect = image.width / image.height;
+        const canvasData = this.getCurrentCanvasData();
+        const mesh = createImagePlane({
+          src: source,
+          width: 5 * Math.min(aspect, 1),
+          height: 5 * Math.min(1 / aspect, 1),
+          position: canvasData.position,
+          quaternion: canvasData.quaternion,
+          scale: canvasData.scale,
+          canvas: canvasData,
+        });
+        this.selectImage(mesh);
+        this.updateImagePresentation();
+        window.dispatchEvent(new Event("penzil-project-change"));
+      };
+      image.src = source;
     },
     selectImage(image) {
       this.selectedImage = image;
@@ -826,9 +824,7 @@ export default {
     },
     cloneStrokeOptions(stroke, forceOverride) {
       return {
-        show_stroke: stroke.show_stroke,
-        color: stroke.color,
-        lineWidth: stroke.lineWidth,
+        ...stroke,
         force: forceOverride ? forceOverride.slice() : (stroke.force || []).slice(),
       };
     },
@@ -862,6 +858,7 @@ export default {
         scale,
         matrix: strokeObject.matrix.clone(),
         canvas: this.cloneCanvasData(strokeObject.userData.canvas),
+        group: strokeObject.userData.group,
       };
     },
     snapshotStrokes() {
@@ -881,7 +878,8 @@ export default {
         snapshot.scale.clone(),
         snapshot.matrix.clone(),
         false,
-        this.cloneCanvasData(snapshot.canvas)
+        this.cloneCanvasData(snapshot.canvas),
+        snapshot.group
       );
     },
     restoreStrokeSnapshots(snapshots) {
@@ -921,7 +919,7 @@ export default {
         let index = Math.round(p * (length - 1));
         let minWidth = 0;
         let baseWidth = 3;
-        let width = (force[index] || 0) * 16;
+        let width = strokeObject.userData.stroke.pressure === false ? 0 : (force[index] || 0) * 16;
         let tailLength = 3;
 
         if (index < tailLength) {
@@ -1368,7 +1366,7 @@ export default {
       switch (val) {
         case "x":
           canvasMirror = canvas.clone();
-          canvasMirror.applyMatrix4(canvas.matrixWorld.makeScale(-1, 1, 1));
+          canvasMirror.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1));
           scene.add(canvasMirror);
           renderer.render(scene, camera);
           break;
@@ -1414,11 +1412,21 @@ export default {
         case "sphere":
           canvas.geometry = new THREE.SphereGeometry(2.5, 15, 15);
           break;
+        case "cone":
+          canvas.geometry = new THREE.ConeGeometry(2.5, 5, 32);
+          break;
+        case "pyramid":
+          canvas.geometry = new THREE.ConeGeometry(2.5, 5, 4);
+          break;
+        case "ring":
+          canvas.geometry = new THREE.TorusGeometry(2, 0.6, 16, 48);
+          break;
         case "head":
           if (headGeometry === undefined) {
             const loader = new GLTFLoader();
-            loader.load("/asaro.glb", function (gltf) {
+            loader.load(`${process.env.BASE_URL}asaro.glb`, function (gltf) {
               headGeometry = gltf.scene.children[0].geometry;
+              if (currentShape !== "head") return;
               canvas.geometry.dispose();
               canvas.geometry = headGeometry;
               canvas.geometry.needsUpdate = true;

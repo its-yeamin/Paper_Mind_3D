@@ -67,13 +67,13 @@ let mirror = {
         obj.userData.mirrorAxis = axis;
         switch (axis) {
             case "x":
-                clone.applyMatrix4(obj.matrixWorld.makeScale(-1, 1, 1));
+                clone.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1));
                 break;
             case "y":
-                clone.applyMatrix4(obj.matrixWorld.makeScale(1, -1, 1));
+                clone.applyMatrix4(new THREE.Matrix4().makeScale(1, -1, 1));
                 break;
             case "z":
-                clone.applyMatrix4(obj.matrixWorld.makeScale(1, 1, -1));
+                clone.applyMatrix4(new THREE.Matrix4().makeScale(1, 1, -1));
                 break;
             default:
                 //if it's false do nothing

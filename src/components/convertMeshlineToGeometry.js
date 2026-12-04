@@ -7,25 +7,26 @@ export function map(n, start1, stop1, start2, stop2) {
 
 export function convertMeshlineToGeometry(line, material) {
     let obj = line;
-    let geometry = obj.geometry.clone();
-    geometry.applyMatrix4(obj.matrix);
+    obj.updateWorldMatrix(true, false);
     let vertices = [];
-    let points = Array.from(geometry.attributes.position.array);
+    let points = obj.geometry.points;
 
 
-    for (let i = 0; i <= points.length; i = i + 6) {
+    for (let i = 0; i < points.length; i += 3) {
         let v3 = new THREE.Vector3(
             points[i],
             points[i + 1],
             points[i + 2]
-        );
-        //why do I have 0,0,0 points in my positions? :thinking:
-        if (v3.x != 0 && v3.y != 0 && v3.z != 0) {
+        ).applyMatrix4(obj.matrixWorld);
+        if (!vertices.length || vertices[vertices.length - 1].distanceToSquared(v3) > 1e-10) {
             vertices.push(v3);
         }
     }
 
 
+    if (vertices.length < 2) {
+        return new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    }
     let force = [0];
     for (let i = 0; i < obj.userData.stroke.force.length; i++) {
         let length = obj.userData.stroke.force.length;
@@ -34,7 +35,7 @@ export function convertMeshlineToGeometry(line, material) {
 
         //https://github.com/spite/THREE.MeshLine/blob/master/src/THREE.MeshLine.js#L424
         //in the shader it seems like it's base witdth * width
-        let width = obj.userData.stroke.force[i] / 15;
+        let width = obj.userData.stroke.pressure === false ? 0 : (obj.userData.stroke.force[i] || 0) / 15;
         let tailLength = 3;
 
         //Beginning of the line
@@ -88,8 +89,7 @@ export function convertMeshlineToGeometry(line, material) {
             color: obj.userData.stroke.color,
             flatShading: true,
             roughness: 1,
-            shininess: 0,
-            metalness: 1,
+            metalness: 0,
         });
     }
     const mesh = new THREE.Mesh(tubeGeometry, tubeMaterial);

@@ -1,15 +1,16 @@
 module.exports = {
   publicPath: '/Paper_Mind_3D/',
   pwa: {
-    name: 'Penzil',
+    name: 'Paper Mind 3D',
     themeColor: '#1c1c1e',
     msTileColor: '#1c1c1e',
     appleMobileWebAppCapable: 'yes',
     appleMobileWebAppStatusBarStyle: 'black',
     manifestOptions: {
-      name: 'Penzil',
-      short_name: 'Penzil',
+      name: 'Paper Mind 3D',
+      short_name: 'Paper Mind',
       start_url: '.',
+      scope: './',
       display: 'standalone',
       background_color: '#1c1c1e',
       theme_color: '#1c1c1e',
@@ -40,6 +41,7 @@ module.exports = {
     },
     workboxPluginMode: 'GenerateSW',
     workboxOptions: {
+      importWorkboxFrom: 'local',
       skipWaiting: true,
       clientsClaim: true
     }

@@ -4,6 +4,16 @@
     <export-for-procreate @modal="showModal" />
     <ExportUSDZ v-if="isSafari" />
     <ExportGLB />
+    <button type="button" @click="exportObj">Export OBJ</button>
+    <button type="button" @click="exportImage('png')">Export PNG</button>
+    <button type="button" @click="exportImage('jpg')">Export JPG</button>
+    <button type="button" @click="openAR">View in AR</button>
+    <button type="button" @click="prepareLink">Create viewer link</button>
+    <label v-if="link" class="view-link">Viewer link
+      <input :value="link" readonly @focus="$event.target.select()" />
+      <button type="button" @click="copyLink">Copy link</button>
+    </label>
+    <p v-if="message" role="status" class="share-message">{{ message }}</p>
     <start-preview @preview="startPreview" />
   </div>
   <button
@@ -22,6 +32,9 @@ import ExportForProcreate from "./MenuButtons/ExportForProcreate.vue";
 import StartPreview from "./MenuButtons/StartPreview.vue";
 import ExportUSDZ from "./MenuButtons/ExportUSDZ.vue";
 import ExportGLB from "./MenuButtons/ExportGLB.vue";
+import { makeViewLink } from "./viewLinks.js";
+import { exportImage, exportObj } from "./artworkExport.js";
+import { previewInAR } from "./arPreview.js";
 
 export default {
   name: "Import",
@@ -38,9 +51,32 @@ export default {
     return {
       show: false,
       isSafari: false,
+      link: "",
+      message: "",
     };
   },
   methods: {
+    exportImage, exportObj,
+    async openAR() {
+      try { await previewInAR(); } catch (error) { this.message = error.message; }
+    },
+    async prepareLink() {
+      try {
+        this.link = await makeViewLink();
+        this.message = "";
+      } catch (error) {
+        this.link = "";
+        this.message = error.message;
+      }
+    },
+    async copyLink() {
+      try {
+        await navigator.clipboard.writeText(this.link);
+        this.message = "Viewer link copied.";
+      } catch {
+        this.message = "Select the viewer link to copy it.";
+      }
+    },
     hide: function () {
       this.show = false;
     },
@@ -100,6 +136,9 @@ div {
   display: flex;
   flex-direction: column;
 }
+.popup { max-height: calc(100dvh - 90px); overflow: auto; }
+.view-link, .share-message { margin: 8px; max-width: 230px; }
+.view-link { display: grid; }
 
 button {
   font-family: Avenir, Helvetica, Arial, sans-serif;

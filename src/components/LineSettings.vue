@@ -36,6 +36,18 @@
         @color="setFillColor"
         @active="setFillActive"
       />
+      <div class="extra-brush-settings">
+        <label>Color <input v-model="strokeHex" type="color" @change="strokeColor = strokeHex" /></label>
+        <label>Opacity <input v-model.number="opacity" type="range" min="0.05" max="1" step="0.05" /></label>
+        <label><input v-model="pressure" type="checkbox" /> Pen pressure</label>
+        <label>Pattern <select v-model="pattern"><option value="solid">Solid</option><option value="dash">Dash</option><option value="dot">Dot</option></select></label>
+        <label>Material <select v-model="material"><option value="ink">Ink</option><option value="shaded">Shaded</option><option value="glow">Glow</option><option value="cutout">Cutout</option></select></label>
+        <button type="button" @click="savePreset">Save brush preset</button>
+        <select aria-label="Load brush preset" value="" @change="loadPreset($event)">
+          <option value="">Load preset</option>
+          <option v-for="(_, index) in presets" :key="index" :value="index">Preset {{ index + 1 }}</option>
+        </select>
+      </div>
     </div>
   </div>
   <div
@@ -48,6 +60,12 @@
 
 <script>
 import LineSliders from "./LineSliders.vue";
+import { Color } from "three";
+
+const PRESETS = "paper-mind-brush-presets";
+function readPresets() {
+  try { return JSON.parse(localStorage.getItem(PRESETS)) || []; } catch { return []; }
+}
 // import LineWidthSelector from "./LineWidthSelector.vue";
 
 export default {
@@ -61,6 +79,12 @@ export default {
       fill: false,
       fillColor: "#000000",
       panelVisible: false,
+      strokeHex: "#1c1c1e",
+      opacity: 1,
+      pressure: true,
+      pattern: "solid",
+      material: "ink",
+      presets: readPresets(),
     };
   },
   props: {
@@ -70,6 +94,7 @@ export default {
   methods: {
     setStrokeColor: function (val) {
       this.strokeColor = "rgb(" + val.r + "," + val.g + "," + val.b + ")";
+      this.strokeHex = "#" + new Color(this.strokeColor).getHexString();
     },
     setStrokeActive: function (val) {
       this.stroke = val.active;
@@ -83,12 +108,43 @@ export default {
     setFillActive: function (val) {
       this.fill = val.active;
     },
-    emitStroke: function () {
-      this.$emit("stroke", {
+    brushStyle() {
+      return {
         show_stroke: this.stroke,
         lineWidth: this.strokeWidth / 500,
         color: this.strokeColor,
-      });
+        opacity: this.opacity,
+        pressure: this.pressure,
+        pattern: this.pattern,
+        material: this.material,
+      };
+    },
+    emitStroke: function () {
+      this.$emit("stroke", this.brushStyle());
+    },
+    applyBrush(stroke, fill) {
+      this.stroke = stroke.show_stroke;
+      this.strokeWidth = stroke.lineWidth * 500;
+      this.strokeColor = stroke.color;
+      this.strokeHex = "#" + new Color(stroke.color).getHexString();
+      this.opacity = stroke.opacity ?? 1;
+      this.pressure = stroke.pressure !== false;
+      this.pattern = stroke.pattern || "solid";
+      this.material = stroke.material || "ink";
+      if (fill) {
+        this.fill = fill.show_fill;
+        this.fillColor = fill.color;
+      }
+    },
+    savePreset() {
+      this.presets = [...this.presets, { stroke: this.brushStyle(), fill: { show_fill: this.fill, color: this.fillColor } }].slice(-12);
+      localStorage.setItem(PRESETS, JSON.stringify(this.presets));
+    },
+    loadPreset(event) {
+      if (event.target.value === "") return;
+      const preset = this.presets[Number(event.target.value)];
+      if (preset) this.applyBrush(preset.stroke, preset.fill);
+      event.target.value = "";
     },
     emitFill: function () {
       this.$emit("fill", { show_fill: this.fill, color: this.fillColor });
@@ -104,6 +160,10 @@ export default {
     strokeWidth: function () {
       this.emitStroke();
     },
+    opacity() { this.emitStroke(); },
+    pressure() { this.emitStroke(); },
+    pattern() { this.emitStroke(); },
+    material() { this.emitStroke(); },
     strokeColor: function () {
       this.emitStroke();
     },
@@ -122,6 +182,9 @@ export default {
 </script>
 
 <style>
+.extra-brush-settings { display: flex; flex-direction: column; gap: 4px; padding: 8px; }
+.extra-brush-settings label { display: flex; align-items: center; justify-content: space-between; min-height: 36px; gap: 6px; }
+.extra-brush-settings button, .extra-brush-settings select { min-height: 38px; }
 .lineSettings {
   z-index: 2;
   position: absolute;
@@ -158,6 +221,8 @@ export default {
   padding: 8px;
   padding-bottom: 12px;
   border-radius: 8px;
+  max-height: calc(100dvh - 75px);
+  overflow: auto;
 }
 
 .top {

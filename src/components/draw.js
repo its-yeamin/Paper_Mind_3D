@@ -13,6 +13,7 @@ import { erase } from "./erase.js"
 import { mirror } from "./mirror.js"
 import { undoManager, undoRedoComponent } from "./UndoRedo.vue"
 import { registerSweepStroke } from "./sweepShape.js"
+import { currentGroup, drawingSurface, styleStrokeMaterial } from "./stage.js";
 
 // let pencil = new THREE.TextureLoader().load(
 //     "/pencilVectorWide.png"
@@ -63,6 +64,16 @@ let draw = {
 
             this.mesh.userData.vertices = new Array();
             this.mesh.userData.stroke = { show_stroke: stroke.show_stroke, color: stroke.color, lineWidth: stroke.lineWidth };
+            this.mesh.userData.group = currentGroup();
+            this.mesh.userData.stroke.opacity = stroke.opacity ?? 1;
+            this.mesh.userData.stroke.pattern = stroke.pattern || "solid";
+            this.mesh.userData.stroke.pressure = stroke.pressure !== false;
+            this.mesh.userData.stroke.material = stroke.material || "ink";
+            this.material.opacity = stroke.show_stroke ? this.mesh.userData.stroke.opacity : 0;
+            this.material.alphaTest = 0;
+            this.material.dashArray = stroke.pattern === "dot" ? 0.045 : stroke.pattern === "dash" ? 0.1 : 0;
+            this.material.dashRatio = stroke.pattern === "dot" ? 0.72 : 0.44;
+            styleStrokeMaterial(this.mesh);
             this.mesh.userData.stroke.force = new Array();
             this.mesh.userData.fill = { show_fill: fill.show_fill, color: fill.color };
 
@@ -103,7 +114,7 @@ let draw = {
             this.fillMesh.renderOrder = 2;
             this.fillMesh.layers.set(1);
         }
-        start(x, y, z, force, unproject, mirrorOn) {
+        start(mirrorOn) {
 
             if (this.stroke.show_stroke === false && this.fill.show_stroke === false) return
 
@@ -140,7 +151,7 @@ let draw = {
             if (this.stroke.show_stroke === false && this.fill.show_fill === false) return
             this.addVertex(x, y, z, force, unproject)
         }
-        end_internal(mirrorOn, render) {
+        end_internal(mirrorOn, render, center = true) {
             scene.add(this.mesh);
             drawingScene.clear();
 
@@ -149,13 +160,10 @@ let draw = {
             this.fill.show_fill ? this.fillMesh.material.transparent = false : '';
             this.fill.show_fill ? this.fillMesh.material.opacity = 1 : '';
 
-            this.mesh.position.set(
-                this.mesh.geometry.boundingSphere.center.x,
-                this.mesh.geometry.boundingSphere.center.y,
-                this.mesh.geometry.boundingSphere.center.z
-            );
-
-            this.geometry.center();
+            if (center) {
+                this.mesh.position.copy(this.mesh.geometry.boundingSphere.center);
+                this.geometry.center();
+            }
             this.setGeometry("tail");
             this.geometry.needsUpdate = true;
 
@@ -192,8 +200,11 @@ let draw = {
         }
         end(mirrorOn) {
 
-            if (this.stroke.show_stroke === false && this.fill.show_stroke === false) return
-            if (this.geometry.attributes.position.array.length < 3) return
+            if ((this.stroke.show_stroke === false && this.fill.show_fill === false) ||
+                this.geometry.attributes.position.array.length < 6) {
+                this.cancel();
+                return;
+            }
 
             this.end_internal(mirrorOn, true);
 
@@ -209,6 +220,8 @@ let draw = {
             this.mesh.getWorldScale(scale);
 
             let matrix = this.mesh.matrix;
+            const canvasData = this.mesh.userData.canvas;
+            const group = this.mesh.userData.group;
 
             undoManager.add({
                 undo: function () {
@@ -230,7 +243,9 @@ let draw = {
                         quaternion,
                         scale,
                         matrix,
-                        true
+                        true,
+                        canvasData,
+                        group
                     );
                 }
             });
@@ -250,8 +265,16 @@ let draw = {
             let raycaster = new THREE.Raycaster();
             raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
             try {
-                var intersectedObject = raycaster.intersectObjects([canvas])[0];
+                const surface = drawingSurface(canvas);
+                if (surface !== canvas) raycaster.layers.enable(3);
+                var intersectedObject = raycaster.intersectObject(surface, true)[0];
                 var nt = intersectedObject.point;
+                if (this.filteredPoint && this.smoothing > 0) {
+                    const filtered = this.filteredPoint.clone().lerp(nt, 1 - this.smoothing);
+                    raycaster.setFromCamera(filtered.project(camera), camera);
+                    nt = raycaster.intersectObject(surface, true)[0]?.point || nt;
+                }
+                this.filteredPoint = nt.clone();
                 if (this.face === null) {
                     if (
                         (Math.sign(intersectedObject.face.normal.y) === -1 || Object.is(Math.sign(intersectedObject.face.normal.y), -0))
@@ -389,7 +412,7 @@ let draw = {
                     let index = Math.round(p * (length - 1));
                     let minWidth = 0;
                     let baseWidth = 3;
-                    let width = force[index] * 16;
+                    let width = this.stroke.pressure === false ? 0 : (force[index] || 0) * 16;
                     let tailLength = 3;
 
                     //Beginning of the line
@@ -451,10 +474,11 @@ let draw = {
             renderer.render(scene, camera);
         }
     },
-    onStart: function (x, y, z, force, unproject, mirrorOn, stroke, fill) {
+    onStart: function (x, y, z, force, unproject, mirrorOn, stroke, fill, smoothing = 0) {
         //this draw acceppts two arguments: stroke and fill. stroke: { show_stroke: bool, color: 'red', lineWidth: 3 }, fill: { show_fill: bool, color: 'black' },
         //I should gate the possibility of drawing something without stroke or fill
         this.l = new this.draw(stroke, fill);
+        this.l.smoothing = smoothing;
         this.l.start(mirrorOn);
     },
     onMove: function (x, y, z, force, unproject) {
@@ -471,16 +495,11 @@ let draw = {
         this.l.end_internal(mirrorOn, render);
     },
     onCancel: function () {
-        this.l ? this.l.cancel() : null;
+        if (this.l) this.l.cancel();
+        this.l = undefined;
     },
-    fromVertices(vertices, stroke, fill, mirrorOn, uuid, position, quaternion, scale, matrix, render, canvasData) {
-
-        let verticesArray = [];
-        vertices.forEach((v3) => {
-            verticesArray.push(v3.x, v3.y, v3.z);
-        });
-
-        this.l = new this.draw(stroke, fill);
+    fromVertices(vertices, stroke, fill, mirrorOn, uuid, position, quaternion, scale, matrix, render, canvasData, group) {
+        if (vertices.length < 6 || !stroke || !fill) return;
         this.onStart(0, 0, 0, 0, false, mirrorOn, stroke, fill);
         this.l.geometry.attributes.position.array = vertices;
         this.l.geometry.attributes.position.count = vertices.length / 3;
@@ -494,14 +513,15 @@ let draw = {
 
         this.l.setUvs();
 
-        this.l.mesh.userData.stroke.force = stroke.force;
+        this.l.mesh.userData.stroke.force = stroke.force || [];
+        this.l.mesh.userData.group = group || "default";
         if (canvasData) {
             this.l.mesh.userData.canvas = canvasData;
         }
         this.l.setGeometry();
 
         if (uuid) { this.l.mesh.uuid = uuid; }
-        this.onEnd_internal(mirrorOn, false);
+        this.l.end_internal(mirrorOn, false, false);
         if (matrix) {
             this.l.mesh.applyMatrix4(matrix)
         }
@@ -530,6 +550,9 @@ let draw = {
         scene.add(this.l.mesh)
         registerSweepStroke(this.l.mesh);
         if (render === true) { renderer.render(scene, camera) }
+        const mesh = this.l.mesh;
+        this.l = undefined;
+        return mesh;
     }
 }
 

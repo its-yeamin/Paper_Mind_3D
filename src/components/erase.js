@@ -153,7 +153,7 @@ let erase = {
         }
         setupPicking() {
             scene.children.forEach((children) => {
-                if (children.layers.mask == 2) {
+                if (children.visible && children.layers.mask == 2) {
                     var clone = children.clone();
                     var cloneMaterial = new MeshLineMaterial({
                         lineWidth: clone.material.lineWidth,
@@ -288,6 +288,7 @@ let erase = {
         let scale = new THREE.Vector3();
         object.getWorldScale(scale);
         let canvasData = object.userData.canvas;
+        const group = object.userData.group;
 
         let matrix = object.matrix;
 
@@ -314,7 +315,8 @@ let erase = {
                     scale,
                     matrix,
                     false,
-                    canvasData
+                    canvasData,
+                    group
                 );
                 renderer.render(scene, camera);
             },

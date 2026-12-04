@@ -1,4 +1,24 @@
-# Penzil
+# Paper Mind 3D
+
+Open [Paper Mind 3D](https://its-yeamin.github.io/Paper_Mind_3D/) in Chrome on your Android tablet and choose **Install app** or **Add to Home screen** from the browser menu. Open the editor online once to cache the app for offline use. The project library and brush presets are stored on the device. Use **Save** for a portable sketch file.
+
+- **Guides** creates, bends, and lofts drawing surfaces. Select **Default canvas** to close the active guide. Saved guides stay with the project.
+- **Edit** includes shape tools, selection, partial erase, Liquify, duplication, and world- or view-relative transforms.
+- **Stage** manages stroke groups, the environment, image references, and a drawable OBJ reference.
+- **Shots** saves and plays camera views. The share menu exports images or meshes, generates viewer links for small sketches, and opens AR on compatible WebXR devices.
+
+The workspace is based on Penzil. The Vue and Three.js app handles rendering and input. Lightweight Rust kernels resample curves and calculate brush falloff.
+
+## Development
+
+```sh
+npm ci
+npm run build
+```
+
+When editing `geometry/src/lib.rs`, install Rust and run `rustup target add wasm32-unknown-unknown`, then run `npm run build:geometry`. Commit the rebuilt `public/geometry.wasm` with its source. `npm run deploy` publishes the production build to the existing GitHub Pages branch.
+
+## Upstream project
 
 ![Preview of Penzil user interface](preview.png?raw=true "Preview of Penzil user interface")
 

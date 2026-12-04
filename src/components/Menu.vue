@@ -1,5 +1,6 @@
 <template>
   <div class="popup" v-if="show">
+    <button type="button" @click="hide(); $emit('projects')">Project library</button>
     <About @modal="showModal" />
     <Feedback @modal="showModal" />
     <Save />
@@ -31,7 +32,7 @@ export default {
     Save,
     Feedback,
   },
-  emits: ["modal-set", "preview"],
+  emits: ["modal-set", "preview", "projects"],
   data() {
     return {
       show: false,
