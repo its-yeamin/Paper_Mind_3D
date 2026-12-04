@@ -4,12 +4,16 @@ self.__precacheManifest = (self.__precacheManifest || []).concat([
     "url": "/Paper_Mind_3D/asaro.glb"
   },
   {
-    "revision": "50219aec2bc4e0c71cf9",
-    "url": "/Paper_Mind_3D/css/app.333bc553.css"
+    "revision": "87c99ad27dcb9a950c60",
+    "url": "/Paper_Mind_3D/css/app.f828486c.css"
   },
   {
     "revision": "968d9b7f8db670e1da3b82b95c515c8e",
     "url": "/Paper_Mind_3D/geometry.wasm"
+  },
+  {
+    "revision": "3679c76890bd00c16279168924594f2e",
+    "url": "/Paper_Mind_3D/img/1dot.3679c768.svg"
   },
   {
     "revision": "2baf27e1f02dc0dc756495e2f1645f24",
@@ -36,16 +40,20 @@ self.__precacheManifest = (self.__precacheManifest || []).concat([
     "url": "/Paper_Mind_3D/img/Cursor.eaafd940.svg"
   },
   {
+    "revision": "65c99fb7e44dd971becc45eb5053cfa2",
+    "url": "/Paper_Mind_3D/img/MagicWand.65c99fb7.svg"
+  },
+  {
     "revision": "c0870bd8d10da7d6f2573821978028c3",
     "url": "/Paper_Mind_3D/img/View_in_AR.c0870bd8.svg"
   },
   {
-    "revision": "6e755bebc53fcbd9664e9a8b747f324c",
-    "url": "/Paper_Mind_3D/img/checkbox-checked.6e755beb.svg"
+    "revision": "c7a7350542ac6e42c8991696bca6aa03",
+    "url": "/Paper_Mind_3D/img/camera.c7a73505.svg"
   },
   {
-    "revision": "0e2cd6b8998b36f9550565301dece967",
-    "url": "/Paper_Mind_3D/img/checkbox.0e2cd6b8.svg"
+    "revision": "de08f5dd73c214c379f0e343ef3ed3ac",
+    "url": "/Paper_Mind_3D/img/canvas.de08f5dd.svg"
   },
   {
     "revision": "4c889d146eed7d1a66b53f92a7e1c886",
@@ -112,16 +120,16 @@ self.__precacheManifest = (self.__precacheManifest || []).concat([
     "url": "/Paper_Mind_3D/img/watercolor.jpg"
   },
   {
-    "revision": "acae3166a1c1cf7e95a8918185dd7a9f",
+    "revision": "899d916d8b3004238a63236c758d5e3b",
     "url": "/Paper_Mind_3D/index.html"
   },
   {
-    "revision": "50219aec2bc4e0c71cf9",
-    "url": "/Paper_Mind_3D/js/app.5689e038.js"
+    "revision": "87c99ad27dcb9a950c60",
+    "url": "/Paper_Mind_3D/js/app.f8b0016f.js"
   },
   {
-    "revision": "89f67ebf0f65a09013e1",
-    "url": "/Paper_Mind_3D/js/chunk-vendors.e365b9ce.js"
+    "revision": "f6bdef3e5493dbcda6fb",
+    "url": "/Paper_Mind_3D/js/chunk-vendors.580647d0.js"
   },
   {
     "revision": "9eca72ef128328596e579a3da926764a",
