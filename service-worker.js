@@ -15,7 +15,7 @@ importScripts("/Paper_Mind_3D/workbox-v4.3.1/workbox-sw.js");
 workbox.setConfig({modulePathPrefix: "/Paper_Mind_3D/workbox-v4.3.1"});
 
 importScripts(
-  "/Paper_Mind_3D/precache-manifest.5460d00a3a4f85808f6f8a9200b5dbac.js"
+  "/Paper_Mind_3D/precache-manifest.089b96d0678587e89d6fbd2f3dcceeb1.js"
 );
 
 workbox.core.setCacheNameDetails({prefix: "penzil"});

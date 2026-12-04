@@ -4,8 +4,8 @@ self.__precacheManifest = (self.__precacheManifest || []).concat([
     "url": "/Paper_Mind_3D/asaro.glb"
   },
   {
-    "revision": "87c99ad27dcb9a950c60",
-    "url": "/Paper_Mind_3D/css/app.f828486c.css"
+    "revision": "cfc852c4678b634ab0e0",
+    "url": "/Paper_Mind_3D/css/app.6c230094.css"
   },
   {
     "revision": "968d9b7f8db670e1da3b82b95c515c8e",
@@ -120,12 +120,12 @@ self.__precacheManifest = (self.__precacheManifest || []).concat([
     "url": "/Paper_Mind_3D/img/watercolor.jpg"
   },
   {
-    "revision": "899d916d8b3004238a63236c758d5e3b",
+    "revision": "af442f560fa3e67b846d6e038f14b92b",
     "url": "/Paper_Mind_3D/index.html"
   },
   {
-    "revision": "87c99ad27dcb9a950c60",
-    "url": "/Paper_Mind_3D/js/app.f8b0016f.js"
+    "revision": "cfc852c4678b634ab0e0",
+    "url": "/Paper_Mind_3D/js/app.893dc99f.js"
   },
   {
     "revision": "f6bdef3e5493dbcda6fb",
