@@ -29,6 +29,8 @@
   </header>
   <workspace-tools v-if="!projectStartVisible && !viewOnly" :active="editorPanel || workspaceTool"
     @choose="chooseWorkspaceTool" />
+  <button v-if="!projectStartVisible && !viewOnly && activeGuideName" class="close-drawing-guide"
+    type="button" @click="closeDrawingGuide">Close guide</button>
   <Input
     ref="drawingInput"
     @mouse-coordinates="setMouseCoordinates"
@@ -45,6 +47,7 @@
     :edit-strength="editStrength"
     :finger-ink="fingerInk"
     :barrel-erase="barrelErase"
+    :guide-review="guideReview"
     @guide-finished="finishGuideMode"
   />
   <aside v-show="!projectStartVisible && editorPanel" class="workspace-inspector" aria-label="Tool settings">
@@ -60,7 +63,8 @@
         @click="setEditMode(editMode === 'sample' ? '' : 'sample')">Sample brush</button>
       <drawing-guides v-if="!viewOnly" :open="editorPanel === 'surface'"
         :mode="guideMode" :smoothing="strokeSmoothing" :mirror="mirror"
-        @mode="setGuideMode" @smoothing="strokeSmoothing = $event" @mirror="mirror = $event" />
+        @mode="setGuideMode" @smoothing="strokeSmoothing = $event" @mirror="mirror = $event"
+        @activate="useDrawingGuide" />
       <details v-show="editorPanel === 'surface'" class="surface-controls">
         <summary>Base canvas controls</summary>
         <Canvas
@@ -218,6 +222,8 @@ export default {
       recentProjects: [],
       strokePlaneRestoreEnabled: false,
       guideMode: "",
+      activeGuideName: "",
+      guideReview: false,
       strokeSmoothing: 0,
       editorPanel: "",
       workspaceTool: "ink",
@@ -247,7 +253,9 @@ export default {
       if (this.guideMode) return { sketch: "Sketch surface", bend: "Bend surface", loft: "Choose loft curves" }[this.guideMode];
       if (this.editMode) return { line: "Line", arc: "Arc", ellipse: "Ellipse", select: "Select",
         lasso: "Lasso", push: "Push", pinch: "Pinch", comb: "Comb", partial: "Partial erase", sample: "Sample brush" }[this.editMode];
-      return this.tool === "erase" ? "Erase" : "Ink";
+      if (this.tool === "erase") return "Erase";
+      if (this.activeGuideName) return "Ink on " + this.activeGuideName;
+      return this.guideReview ? "Guide closed · choose Ink to resume" : "Ink";
     },
   },
   watch: {
@@ -794,6 +802,7 @@ export default {
         return;
       }
       const current = this.workspaceTool === tool;
+      if (tool === "ink" || tool === "shape") this.guideReview = false;
       if (current && this.editorPanel === tool) {
         this.toggleEditorPanel(tool);
         return;
@@ -818,7 +827,7 @@ export default {
         else this.$refs.undoRedo.undo();
       } else if (!this.viewOnly && !event.altKey && !event.ctrlKey && !event.metaKey) {
         const tool = { d: "ink", e: "erase", v: "select" }[event.key.toLowerCase()];
-        if (tool && this.workspaceTool !== tool) this.chooseWorkspaceTool(tool);
+        if (tool && (this.workspaceTool !== tool || this.guideReview)) this.chooseWorkspaceTool(tool);
       }
     },
     setGuideMode(mode) {
@@ -834,6 +843,16 @@ export default {
       this.setGuideMode("");
       this.syncGuideCanvas();
     },
+    useDrawingGuide(id) {
+      this.guideReview = false;
+      activateGuide(id);
+    },
+    closeDrawingGuide() {
+      this.setGuideMode("");
+      if (this.workspaceTool === "shape") this.setEditMode("");
+      this.guideReview = true;
+      activateGuide(null);
+    },
     setEditMode(mode) {
       cancelStrokeEdit();
       if (mode === "sample") this.setGuideMode("");
@@ -848,7 +867,10 @@ export default {
     },
     syncGuideCanvas() {
       const editor = this.$refs.raycastCanvas;
-      const usesCanvas = !this.viewOnly && drawingSurface(canvas) === canvas;
+      const guide = activeGuide();
+      this.activeGuideName = guide?.name || "";
+      if (guide) this.guideReview = false;
+      const usesCanvas = !this.viewOnly && !this.guideReview && drawingSurface(canvas) === canvas;
       canvas.visible = usesCanvas && this.tool !== "erase" && editor.visible;
       controls.visible = usesCanvas && this.editorPanel === "surface" && this.tool === "draw" &&
         editor.visible && editor.transformationEnabled;
@@ -865,7 +887,9 @@ export default {
     },
     setSelectedCanvasShape: function (val) {
       this.canvasShape = val;
+      this.guideReview = false;
       if (activeGuide()) activateGuide(null);
+      else if (canvas && this.$refs.raycastCanvas) this.syncGuideCanvas();
     },
     setSelectedTool_internal: function (val) {
       //this is a version without undo so that it can be called by the setCenter tool

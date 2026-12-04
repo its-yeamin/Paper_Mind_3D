@@ -47,6 +47,20 @@
 }
 
 .workspace-title span { color: var(--workspace-muted); font-size: 12px; }
+.close-drawing-guide {
+  position: absolute;
+  z-index: 8;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 0 12px;
+  min-height: 44px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 8px;
+  color: var(--workspace-ink);
+  background: var(--workspace-deep);
+  font: 600 14px/1.35 system-ui, sans-serif;
+}
+.close-drawing-guide:focus-visible { outline: 2px solid #ffc96e; outline-offset: 2px; }
 .workspace-header .header-button, .workspace-header .projects-button,
 .workspace-header .history-controls button,
 .workspace-header :is(.workspace-share, .workspace-menu) .toggle-menu {
@@ -205,6 +219,7 @@
 #app #viewport { top: calc(var(--workspace-header-top) + 69px); }
 
 @media (max-width: 760px), (max-height: 620px) {
+  .close-drawing-guide { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 68px); }
   .tool-rail {
     top: auto;
     bottom: max(8px, env(safe-area-inset-bottom));

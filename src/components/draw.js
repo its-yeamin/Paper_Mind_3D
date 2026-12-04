@@ -14,6 +14,7 @@ import { mirror } from "./mirror.js"
 import { undoManager, undoRedoComponent } from "./UndoRedo.vue"
 import { registerSweepStroke } from "./sweepShape.js"
 import { currentGroup, drawingSurface, styleStrokeMaterial } from "./stage.js";
+import { activeGuide } from "./drawingGuides.js";
 
 // let pencil = new THREE.TextureLoader().load(
 //     "/pencilVectorWide.png"
@@ -30,6 +31,7 @@ import { currentGroup, drawingSurface, styleStrokeMaterial } from "./stage.js";
 
 let draw = {
     l: undefined,
+    guideCapture: undefined,
     draw: class {
         constructor(stroke, fill) {
             this.stroke = stroke;
@@ -116,7 +118,7 @@ let draw = {
         }
         start(mirrorOn) {
 
-            if (this.stroke.show_stroke === false && this.fill.show_stroke === false) return
+            if (this.stroke.show_stroke === false && this.fill.show_fill === false) return
 
             drawingScene.add(this.mesh);
 
@@ -294,65 +296,37 @@ let draw = {
                 return
             }
 
-            function map(n, start1, stop1, start2, stop2) {
-                return (
-                    ((n - start1) / (stop1 - start1)) * (stop2 - start2) + start2
-                );
-            }
-
             if (unproject) {
                 this.appendToBuffer(v4);
-                let pt = this.getAveragePoint(0);
-                if (pt) {
-                    //stroke
-                    this.mesh.userData.vertices.push([pt.x, pt.y, pt.z]);
-                    this.mesh.userData.stroke.force.push(pt.w);
-
-                    this.geometry.attributes.position.array = this.Float32Concat(this.geometry.attributes.position.array, new Float32Array([pt.x, pt.y, pt.z]));
-
-                    this.uvsX.push(pt.x)
-                    this.uvsY.push(pt.y)
-
-                    this.geometry.attributes.position.count = this.geometry.attributes.position.count + 3
-                    this.geometry.attributes.position.needsUpdate = true;
-
-                    if (this.geometry.attributes.position.count > 3 && this.fill.show_fill) {
-                        let vert = this.geometry.attributes.position.array;
-                        this.fillGeometry.setAttribute('position', new THREE.BufferAttribute(vert, 3));
-                        this.fillGeometry.attributes.position.needsUpdate = true;
-                        this.fillGeometry.computeBoundingSphere();
-
-                        const uvLowestX = Math.min(...this.uvsX);
-                        const uvHighestX = Math.max(...this.uvsX);
-                        const uvLowestY = Math.min(...this.uvsY);
-                        const uvHighestY = Math.max(...this.uvsY);
-
-                        this.uvs = []
-                        for (let u = 0; u < this.uvsX.length; u++) {
-                            let x = map(this.uvsX[u], uvLowestX, uvHighestX, 0.01, 0.99)
-                            let y = map(this.uvsY[u], uvLowestY, uvHighestY, 0.01, 0.99)
-                            this.uvs.push(x, y);
-                        }
-
-                        this.fillGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
-                        this.fillGeometry.attributes.uv.needsUpdate = true;
-
-                        let triangles = new THREE.BufferAttribute(new Uint16Array(Earcut.triangulate(this.fillGeometry.attributes.position.array, null, 3)), 1);
-                        this.fillGeometry.index = triangles;
-                        this.fillGeometry.index.needsUpdate = true;
-
-                        this.fillGeometry.needsUpdate = true;
-                    }
-
-                }
+                const pt = this.getAveragePoint(0);
+                if (pt) this.recordPoint(pt, pt.w);
             } else {
-                this.mesh.userData.stroke.force.push(force);
-                this.geometry.attributes.position.array = this.Float32Concat(this.geometry.attributes.position.array, new Float32Array([v3.x, v3.y, v3.z]));
-                this.geometry.attributes.position.count = this.geometry.attributes.position.count + 3
-                this.geometry.attributes.position.needsUpdate = true;
-
+                this.recordPoint(v3, force);
             }
             if (!deferPreview) this.renderPreview();
+        }
+        recordPoint(point, pressure) {
+            const position = this.geometry.attributes.position;
+            this.mesh.userData.vertices.push([point.x, point.y, point.z]);
+            this.mesh.userData.stroke.force.push(pressure);
+            position.array = this.Float32Concat(position.array, new Float32Array([point.x, point.y, point.z]));
+            position.count = position.array.length / 3;
+            position.needsUpdate = true;
+            if (this.fill.show_fill && position.count >= 3) {
+                this.uvsX.push(point.x);
+                this.uvsY.push(point.y);
+                // Include the first two points when the fill first becomes drawable.
+                if (position.count === 3) {
+                    this.uvsX.unshift(position.array[0], position.array[3]);
+                    this.uvsY.unshift(position.array[1], position.array[4]);
+                }
+                this.fillGeometry.setAttribute("position", new THREE.BufferAttribute(position.array, 3));
+                this.setUvs();
+                this.fillGeometry.setIndex(new THREE.BufferAttribute(new Uint16Array(
+                    Earcut.triangulate(position.array, null, 3)
+                ), 1));
+                this.fillGeometry.computeBoundingSphere();
+            }
         }
         renderPreview() {
             if (this.geometry.attributes.position.array.length < 6) return;
@@ -459,8 +433,8 @@ let draw = {
             const uvHighestY = Math.max(...this.uvsY);
             this.uvs = []
             for (let u = 0; u < this.uvsX.length; u++) {
-                let x = map(this.uvsX[u], uvLowestX, uvHighestX, 0.01, 0.99)
-                let y = map(this.uvsY[u], uvLowestY, uvHighestY, 0.01, 0.99)
+                let x = uvLowestX === uvHighestX ? 0.5 : map(this.uvsX[u], uvLowestX, uvHighestX, 0.01, 0.99)
+                let y = uvLowestY === uvHighestY ? 0.5 : map(this.uvsY[u], uvLowestY, uvHighestY, 0.01, 0.99)
                 this.uvs.push(x, y);
             }
 
@@ -479,6 +453,15 @@ let draw = {
         }
     },
     onStart: function (x, y, z, force, unproject, mirrorOn, stroke, fill, smoothing = 0) {
+        this.guideCapture = undefined;
+        const surface = unproject && activeGuide();
+        if (surface) {
+            const ray = new THREE.Raycaster();
+            ray.layers.mask = surface.layers.mask;
+            this.guideCapture = { surface, ray, stroke, fill, smoothing, mirrorOn, pressure: force };
+            this.l = undefined;
+            return;
+        }
         //this draw acceppts two arguments: stroke and fill. stroke: { show_stroke: bool, color: 'red', lineWidth: 3 }, fill: { show_fill: bool, color: 'black' },
         //I should gate the possibility of drawing something without stroke or fill
         this.l = new this.draw(stroke, fill);
@@ -486,14 +469,61 @@ let draw = {
         this.l.start(mirrorOn);
     },
     onMove: function (x, y, z, force, unproject, deferPreview) {
+        if (this.guideCapture) {
+            this.projectGuidePoint(x, y, force, deferPreview);
+            return;
+        }
         if (!this.l) return;
         this.l.move(x, y, z, force, unproject, deferPreview);
+    },
+    projectGuidePoint(x, y, pressure, deferPreview) {
+        const capture = this.guideCapture;
+        if (!capture || capture.surface !== activeGuide() ||
+            (!capture.stroke.show_stroke && !capture.fill.show_fill)) return;
+        const screen = new THREE.Vector2(x, y);
+        const hit = candidate => {
+            capture.ray.setFromCamera(candidate, camera);
+            return capture.ray.intersectObject(capture.surface, false)[0]?.point;
+        };
+        let point = hit(screen);
+        if (!point) {
+            // End the visible run so returning to the guide never bridges empty space.
+            if (this.l) {
+                this.l.renderPreview();
+                this.l.end(capture.mirrorOn);
+            }
+            this.l = undefined;
+            capture.screen = undefined;
+            capture.point = undefined;
+            return;
+        }
+        if (capture.screen && capture.smoothing && pressure !== undefined) {
+            screen.lerp(capture.screen, capture.smoothing);
+            point = hit(screen) || point;
+        }
+        if (capture.point?.distanceToSquared(point) < 1e-10) return;
+        if (!this.l) {
+            this.l = new this.draw(capture.stroke, capture.fill);
+            this.l.mesh.userData.canvas = undefined;
+            this.l.start(capture.mirrorOn);
+        }
+        if (pressure !== undefined) capture.pressure = pressure;
+        this.l.recordPoint(point, capture.pressure);
+        capture.screen = screen;
+        capture.point = point;
+        if (!deferPreview) this.l.renderPreview();
+    },
+    finishGuidePoint(x, y) {
+        if (this.guideCapture) this.projectGuidePoint(x, y, undefined, true);
     },
     renderPreview() {
         this.l?.renderPreview();
     },
     onEnd: function (mirrorOn) {
+        const wasGuideStroke = this.guideCapture;
+        this.guideCapture = undefined;
         if (!this.l) return;
+        if (wasGuideStroke) this.l.renderPreview();
         this.l.end(mirrorOn);
         this.l = undefined;
     },
@@ -502,6 +532,7 @@ let draw = {
         this.l.end_internal(mirrorOn, render);
     },
     onCancel: function () {
+        this.guideCapture = undefined;
         if (this.l) this.l.cancel();
         this.l = undefined;
     },
@@ -522,9 +553,7 @@ let draw = {
 
         this.l.mesh.userData.stroke.force = stroke.force || [];
         this.l.mesh.userData.group = group || "default";
-        if (canvasData) {
-            this.l.mesh.userData.canvas = canvasData;
-        }
+        this.l.mesh.userData.canvas = canvasData;
         this.l.setGeometry();
 
         if (uuid) { this.l.mesh.uuid = uuid; }

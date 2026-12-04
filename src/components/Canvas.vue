@@ -1495,8 +1495,9 @@ export default {
           raycaster.setFromCamera(new THREE.Vector2(val.x, val.y), camera);
           raycaster.params.Line.threshold = 0.05;
           raycaster.layers.set(1);
-          let obj = raycaster.intersectObjects(scene.children)[0].object;
-          if (obj != undefined && obj.geometry.type == "MeshLine") {
+          const obj = raycaster.intersectObjects(scene.children).find(({ object }) =>
+            object.geometry?.type === "MeshLine" && object.userData.canvas)?.object;
+          if (obj) {
             this.setShapeAndMatrix(
               obj.userData.canvas.shape,
               obj.userData.canvas.position,

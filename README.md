@@ -2,7 +2,7 @@
 
 Open [Paper Mind 3D](https://its-yeamin.github.io/Paper_Mind_3D/) in Chrome on your Android tablet and choose **Install app** or **Add to Home screen** from the browser menu. Open the editor online once to cache the app for offline use. The project library and brush presets are stored on the device. Use **Save** for a portable sketch file.
 
-- **Surface** creates, bends, and lofts drawing surfaces. Select **Default canvas** to close the active guide. Saved guides stay with the project.
+- **Surface** adds a transparent plane, cylinder, or sphere, or lets you sketch, bend, and loft your own guide. Draw on the guide, orbit to see the stroke in depth, and tap **Close guide** to review your ink. The guide stays in the **Active surface** list for reuse. Tap **Ink** to resume drawing on the base canvas.
 - **Shape**, **Erase**, **Select**, and **Sculpt** open controls for the active tool. Selection includes duplication and world- or view-relative transforms.
 - **Scene** manages stroke groups, the environment, image references, and a drawable OBJ reference.
 - **Shots** saves and plays camera views. The share menu exports images or meshes, generates viewer links for small sketches, and opens AR on compatible WebXR devices.

@@ -55,6 +55,25 @@ function makeMesh(rows, opacity) {
     depthWrite: false,
   }));
   mesh.layers.set(GUIDE_LAYER);
+  const gridPoints = [];
+  const rowStep = Math.max(1, Math.ceil((rows.length - 1) / 8));
+  const columnStep = Math.max(1, Math.ceil((width - 1) / 12));
+  for (let row = 0; row < rows.length; row++) {
+    for (let column = 0; column < width; column++) {
+      if (column > 0 && (row % rowStep === 0 || row === rows.length - 1)) {
+        gridPoints.push(...rows[row][column - 1], ...rows[row][column]);
+      }
+      if (row > 0 && (column % columnStep === 0 || column === width - 1)) {
+        gridPoints.push(...rows[row - 1][column], ...rows[row][column]);
+      }
+    }
+  }
+  const grid = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
+    color: 0x254967, transparent: true, opacity: opacity * 0.75, depthWrite: false,
+  }));
+  grid.geometry.setAttribute("position", new THREE.Float32BufferAttribute(gridPoints, 3));
+  grid.layers.set(GUIDE_LAYER);
+  mesh.add(grid);
   return mesh;
 }
 
@@ -62,8 +81,10 @@ function removeMesh(id) {
   const mesh = guides.get(id)?.mesh;
   if (!mesh) return;
   scene.remove(mesh);
-  mesh.geometry.dispose();
-  mesh.material.dispose();
+  mesh.traverse(object => {
+    object.geometry.dispose();
+    object.material.dispose();
+  });
   guides.delete(id);
 }
 
@@ -71,6 +92,7 @@ function setGuide(record) {
   removeMesh(record.id);
   const opacity = Number.isFinite(record.opacity) ? THREE.MathUtils.clamp(record.opacity, 0, 0.85) : 0.3;
   const mesh = makeMesh(record.rows, opacity);
+  mesh.name = record.name;
   scene.add(mesh);
   guides.set(record.id, { ...record, opacity, mesh });
 }
@@ -158,6 +180,32 @@ function resample(points, count) {
 
 function createGuide(name, rows) {
   editGuide(null, { id: THREE.MathUtils.generateUUID(), name, rows });
+}
+
+export function createPrimitiveGuide(shape) {
+  const center = cameraControls.getTarget(new THREE.Vector3());
+  if (shape === "plane") {
+    // Face the viewport so the sheet is immediately drawable.
+    const orientation = camera.getWorldQuaternion(new THREE.Quaternion());
+    const rows = Array.from({ length: 9 }, (_, row) =>
+      Array.from({ length: 13 }, (_, column) => new THREE.Vector3(
+        (column / 12 - 0.5) * 5, (row / 8 - 0.5) * 5, 0
+      ).applyQuaternion(orientation).add(center).toArray()));
+    createGuide("Plane", rows);
+  } else if (shape === "cylinder" || shape === "sphere") {
+    const sphere = shape === "sphere";
+    const count = sphere ? 24 : 8;
+    const rows = Array.from({ length: count + 1 }, (_, row) => {
+      const t = row / count;
+      const height = sphere ? Math.cos(Math.PI * t) * 2.5 : (0.5 - t) * 5;
+      const radius = sphere ? Math.sin(Math.PI * t) * 2.5 : 2.5;
+      return Array.from({ length: 65 }, (_, column) => {
+        const angle = column % 64 / 64 * Math.PI * 2;
+        return [center.x + Math.cos(angle) * radius, center.y + height, center.z + Math.sin(angle) * radius];
+      });
+    });
+    createGuide(sphere ? "Sphere" : "Cylinder", rows);
+  }
 }
 
 export function loftGuides(strokes, smoothness) {

@@ -160,6 +160,7 @@ export default {
     editStrength: Number,
     fingerInk: Boolean,
     barrelErase: Boolean,
+    guideReview: Boolean,
     mirror: [Boolean, String],
     stroke: [Object],
     fill: [Object],
@@ -406,6 +407,7 @@ export default {
         let raycaster;
         switch (this.selectedTool) {
           case "draw":
+            if (this.guideReview) return;
             raycaster = new THREE.Raycaster();
             raycaster.setFromCamera(
               new THREE.Vector2(this.mouse.tx, this.mouse.ty),
@@ -413,6 +415,7 @@ export default {
             );
             if (drawingSurface(canvas) !== canvas) {
               draw.onStart(this.mouse.tx, this.mouse.ty, 0, this.mouse.force, true, this.mirror, this.stroke, this.fill, this.smoothing);
+              draw.onMove(this.mouse.tx, this.mouse.ty, 0, this.mouse.force, true);
             } else if (this.isTransformHandleHit(raycaster)) {
               this.movingCanvas = true;
               return;
@@ -651,6 +654,7 @@ export default {
             if (this.movingCanvas === true) {
               this.movingCanvas = false;
             } else {
+              draw.finishGuidePoint(this.mouse.tx, this.mouse.ty);
               draw.onEnd(this.mirror);
               vm.syncGuideCanvas();
             }
