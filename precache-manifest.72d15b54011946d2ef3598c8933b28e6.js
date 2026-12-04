@@ -4,8 +4,12 @@ self.__precacheManifest = (self.__precacheManifest || []).concat([
     "url": "/Paper_Mind_3D/asaro.glb"
   },
   {
-    "revision": "99424ebc9a7039e14059",
-    "url": "/Paper_Mind_3D/css/app.3747635c.css"
+    "revision": "50219aec2bc4e0c71cf9",
+    "url": "/Paper_Mind_3D/css/app.333bc553.css"
+  },
+  {
+    "revision": "968d9b7f8db670e1da3b82b95c515c8e",
+    "url": "/Paper_Mind_3D/geometry.wasm"
   },
   {
     "revision": "2baf27e1f02dc0dc756495e2f1645f24",
@@ -108,19 +112,19 @@ self.__precacheManifest = (self.__precacheManifest || []).concat([
     "url": "/Paper_Mind_3D/img/watercolor.jpg"
   },
   {
-    "revision": "ffa5331debac17623b1d3fe3b95e61f5",
+    "revision": "acae3166a1c1cf7e95a8918185dd7a9f",
     "url": "/Paper_Mind_3D/index.html"
   },
   {
-    "revision": "99424ebc9a7039e14059",
-    "url": "/Paper_Mind_3D/js/app.9ef894dc.js"
+    "revision": "50219aec2bc4e0c71cf9",
+    "url": "/Paper_Mind_3D/js/app.5689e038.js"
   },
   {
-    "revision": "942dfa537e0d914db161",
-    "url": "/Paper_Mind_3D/js/chunk-vendors.8fe886ad.js"
+    "revision": "89f67ebf0f65a09013e1",
+    "url": "/Paper_Mind_3D/js/chunk-vendors.e365b9ce.js"
   },
   {
-    "revision": "d0eacf010e76fbd362c3a14c876d77ab",
+    "revision": "9eca72ef128328596e579a3da926764a",
     "url": "/Paper_Mind_3D/manifest.json"
   },
   {

@@ -11,10 +11,11 @@
  * See https://goo.gl/2aRDsh
  */
 
-importScripts("https://storage.googleapis.com/workbox-cdn/releases/4.3.1/workbox-sw.js");
+importScripts("/Paper_Mind_3D/workbox-v4.3.1/workbox-sw.js");
+workbox.setConfig({modulePathPrefix: "/Paper_Mind_3D/workbox-v4.3.1"});
 
 importScripts(
-  "/Paper_Mind_3D/precache-manifest.8f4ddac25860c4af376698ed9f1e384c.js"
+  "/Paper_Mind_3D/precache-manifest.72d15b54011946d2ef3598c8933b28e6.js"
 );
 
 workbox.core.setCacheNameDetails({prefix: "penzil"});
