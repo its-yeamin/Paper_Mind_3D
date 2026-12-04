@@ -1,7 +1,5 @@
 <template>
-  <div class="stage-tools">
-    <button type="button" class="editor-toggle" :aria-expanded="open" @click="$emit('toggle')">Stage</button>
-    <section v-if="open" class="editor-panel" aria-label="Stage tools">
+    <section v-if="open" aria-label="Stage tools">
       <fieldset>
         <legend>Groups</legend>
         <div class="editor-actions">
@@ -55,13 +53,14 @@
       </fieldset>
       <p v-if="message" role="status">{{ message }}</p>
     </section>
+    <Teleport to="body">
     <aside v-if="showClipboard && clipboard" class="reference-clipboard" aria-label="Reference clipboard">
       <img :src="clipboard" alt="Reference image" :style="{ opacity, width: zoom + '%' }" />
       <label>Zoom <input v-model.number="zoom" type="range" min="50" max="220" /></label>
       <label>Opacity <input v-model.number="opacity" type="range" min="0.1" max="1" step="0.05" /></label>
       <button type="button" @click="showClipboard = false">Close reference</button>
     </aside>
-  </div>
+    </Teleport>
 </template>
 
 <script>
@@ -71,7 +70,6 @@ import { vm } from "../App.vue";
 
 export default {
   props: { open: Boolean },
-  emits: ["toggle"],
   data() {
     return { state: getStage(), newName: "", clipboard: "", showClipboard: false, zoom: 100, opacity: 1, message: "" };
   },
@@ -128,12 +126,9 @@ export default {
 </script>
 
 <style scoped>
-.stage-tools { position: absolute; z-index: 8; right: 210px; bottom: 76px; color: #242424; }
-.stage-tools button { min-height: 44px; padding: 0 8px; border: 1px solid #ccc; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
-.editor-panel { right: -198px; }
 .group-row { min-height: 44px; margin: 4px 0; }
 .editor-actions input[type="text"] { min-width: 0; flex: 1 1 120px; }
-.reference-clipboard { position: fixed; top: 72px; left: 12px; width: min(230px, 42vw); max-height: 45vh; overflow: auto; padding: 8px; background: #fff; border-radius: 8px; box-shadow: 0 2px 12px #0003; }
+.reference-clipboard { position: fixed; z-index: 12; right: 12px; bottom: 76px; width: min(250px, 42vw); max-height: 45vh; overflow: auto; padding: 10px; background: #fff; border-radius: 8px; box-shadow: 0 2px 12px #0003; font: 14px/1.4 system-ui, sans-serif; }
 .reference-clipboard img { display: block; min-width: 50%; }
 .reference-clipboard label { display: flex; justify-content: space-between; gap: 4px; align-items: center; min-height: 36px; }
 .reference-clipboard input { width: 50%; }

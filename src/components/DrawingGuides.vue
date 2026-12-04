@@ -1,9 +1,5 @@
 <template>
-  <div class="guide-tools">
-    <button type="button" class="guide-toggle" :aria-expanded="open" @click="$emit('toggle')">
-      Guides
-    </button>
-    <div v-if="open" class="guide-panel">
+  <div v-if="open" class="guide-panel">
       <div class="guide-actions">
         <button type="button" :aria-pressed="mode === 'sketch'" @click="choose('sketch')">Sketch</button>
         <button type="button" :aria-pressed="mode === 'bend'" :disabled="!state.activeId" @click="choose('bend')">Bend</button>
@@ -65,7 +61,6 @@
           <button type="button" @click="updateActiveGuide('scale', 1.1)">Grow</button>
         </div>
       </details>
-    </div>
   </div>
 </template>
 
@@ -75,7 +70,7 @@ import { vm } from "../App.vue";
 
 export default {
   props: { mode: String, smoothing: Number, open: Boolean, mirror: [Boolean, String] },
-  emits: ["mode", "smoothing", "toggle", "mirror"],
+  emits: ["mode", "smoothing", "mirror"],
   data() {
     return { state: guideState(), smoothness: 0.5, message: "", axis: "x" };
   },
@@ -130,41 +125,10 @@ export default {
 </script>
 
 <style scoped>
-.guide-tools {
-  position: absolute;
-  z-index: 8;
-  right: 12px;
-  bottom: 76px;
-  max-width: calc(100vw - 24px);
-  color: #242424;
-}
-.guide-tools button, .guide-tools select {
-  min-height: 44px;
-  color: inherit;
-  font: inherit;
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  background: #fff;
-}
-.guide-toggle { display: block; margin-left: auto; padding: 0 12px; }
-.guide-panel {
-  position: absolute;
-  right: 0;
-  bottom: 52px;
-  width: min(310px, calc(100vw - 24px));
-  max-height: calc(100dvh - 146px);
-  overflow: auto;
-  padding: 10px;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px #0003;
-}
 .guide-actions, .guide-library { display: flex; flex-wrap: wrap; gap: 6px; }
 .guide-slider { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
 .guide-slider input { width: 44%; }
 .guide-library { align-items: end; }
 .guide-library label { display: grid; }
 .guide-transform summary { cursor: pointer; min-height: 36px; line-height: 36px; }
-[aria-pressed="true"] { background: #ffe8b3 !important; }
-button:disabled { opacity: 0.45; }
 </style>

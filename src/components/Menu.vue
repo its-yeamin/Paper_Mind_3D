@@ -1,12 +1,11 @@
 <template>
   <div class="popup" v-if="show">
-    <button type="button" @click="hide(); $emit('projects')">Project library</button>
     <About @modal="showModal" />
     <Feedback @modal="showModal" />
     <Save />
-    <Load ref="load" />
+    <Load ref="load" @imported="hide(); $emit('imported', $event)" />
   </div>
-  <button class="toggle-menu" @click="show = !show">
+  <button class="toggle-menu" type="button" aria-label="File menu" :aria-expanded="show" @click="show = !show">
     <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
       <circle cx="14.5" cy="21.5" r="2" fill="#1C1C1E" stroke="black" />
       <circle cx="22.5" cy="21.5" r="2" fill="#1C1C1E" stroke="black" />
@@ -14,7 +13,6 @@
     </svg>
   </button>
   <div class="fade" v-if="show" @click="show = false"></div>
-  <feedback />
 </template>
 
 <script>
@@ -32,7 +30,7 @@ export default {
     Save,
     Feedback,
   },
-  emits: ["modal-set", "preview", "projects"],
+  emits: ["modal-set", "preview", "imported"],
   data() {
     return {
       show: false,

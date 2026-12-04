@@ -1,0 +1,230 @@
+:root {
+  --workspace-ink: #e8f4f3;
+  --workspace-muted: #a9c5c6;
+  --workspace-deep: #142a30;
+  --workspace-panel: #203b41;
+  --workspace-line: #44646a;
+  --workspace-highlight: #91e1d0;
+  --workspace-header-top: max(10px, env(safe-area-inset-top));
+  --workspace-edge: max(12px, env(safe-area-inset-left));
+}
+
+.workspace-header,
+.tool-rail,
+.workspace-inspector {
+  color: var(--workspace-ink);
+  font: 500 14px/1.35 "Segoe UI", "Roboto", system-ui, sans-serif;
+}
+
+.workspace-header {
+  position: absolute;
+  z-index: 20;
+  top: var(--workspace-header-top);
+  left: var(--workspace-edge);
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 56px;
+  padding: 5px 7px;
+  background: var(--workspace-deep);
+  border: 1px solid var(--workspace-line);
+  border-radius: 12px;
+  box-shadow: 0 5px 20px #12272e32;
+}
+
+.workspace-title {
+  display: grid;
+  flex: 1 1 80px;
+  min-width: 0;
+  padding-inline: 5px;
+}
+
+.workspace-title strong, .workspace-title span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workspace-title span { color: var(--workspace-muted); font-size: 12px; }
+.workspace-header .header-button, .workspace-header .projects-button,
+.workspace-header .history-controls button,
+.workspace-header :is(.workspace-share, .workspace-menu) .toggle-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: static;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: inherit;
+  background: var(--workspace-panel);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  box-shadow: none;
+  filter: none;
+  cursor: pointer;
+}
+
+.workspace-header .history-controls {
+  position: static;
+  display: flex;
+  gap: 2px;
+  height: auto;
+  background: transparent;
+  filter: none;
+}
+
+.workspace-header .history-controls img,
+.workspace-header :is(.workspace-share, .workspace-menu) .toggle-menu > :is(img, svg),
+.tool-rail img {
+  height: 23px;
+  width: 23px;
+  filter: brightness(0) invert(1);
+}
+
+.workspace-header :is(.workspace-share, .workspace-menu) .popup {
+  top: 62px;
+  bottom: auto;
+  right: 0;
+  color: #182b2f;
+  min-width: 180px;
+}
+
+.workspace-header :is(.workspace-share, .workspace-menu) .fade {
+  position: fixed;
+  z-index: -1;
+}
+
+.workspace-header [aria-pressed="true"], .tool-rail [aria-pressed="true"],
+.workspace-inspector [aria-pressed="true"] {
+  background: var(--workspace-highlight);
+  color: var(--workspace-deep);
+  border-color: var(--workspace-highlight);
+}
+
+.tool-rail [aria-pressed="true"] img { filter: brightness(0); }
+
+.tool-rail {
+  position: absolute;
+  z-index: 9;
+  top: calc(var(--workspace-header-top) + 72px);
+  left: var(--workspace-edge);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: calc(100dvh - var(--workspace-header-top) - 87px);
+  overflow: auto;
+  padding: 5px;
+  background: var(--workspace-deep);
+  border: 1px solid var(--workspace-line);
+  border-radius: 12px;
+}
+
+.tool-rail button {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  flex: 0 0 52px;
+  gap: 2px;
+  width: 62px;
+  padding: 2px;
+  color: var(--workspace-ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.workspace-inspector {
+  position: absolute;
+  z-index: 10;
+  left: calc(var(--workspace-edge) + 83px);
+  top: calc(var(--workspace-header-top) + 72px);
+  display: flex;
+  flex-direction: column;
+  width: min(295px, calc(100vw - 120px));
+  max-height: calc(100dvh - var(--workspace-header-top) - 90px);
+  background: var(--workspace-deep);
+  border: 1px solid var(--workspace-line);
+  border-radius: 12px;
+  box-shadow: 0 8px 22px #12272e32;
+}
+
+.inspector-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 7px 5px 12px;
+  border-bottom: 1px solid var(--workspace-line);
+}
+
+.inspector-heading h2 { font-size: 15px; font-weight: 650; }
+.inspector-heading .close-inspector { width: 44px; font-size: 22px; }
+.inspector-content { padding: 12px; overflow: auto; overscroll-behavior: contain; }
+.inspector-content fieldset { margin: 10px 0; padding: 8px; border: 1px solid var(--workspace-line); border-radius: 7px; }
+.inspector-content legend { padding: 0 4px; color: var(--workspace-muted); }
+.inspector-content p[role="status"] { margin: 8px 0; color: var(--workspace-muted); }
+.inspector-content input[type="range"], .view-options input { accent-color: var(--workspace-highlight); }
+
+.workspace-inspector :is(button, select, input[type="text"], input[type="color"]) {
+  min-height: 44px;
+  padding: 3px 8px;
+  font: inherit;
+  color: var(--workspace-ink);
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-line);
+  border-radius: 7px;
+}
+
+.workspace-inspector button:disabled { opacity: 0.47; }
+.workspace-inspector button[aria-pressed="true"] { background: var(--workspace-highlight); color: var(--workspace-deep); }
+.workspace-inspector :focus-visible, .tool-rail :focus-visible, .workspace-header :focus-visible {
+  outline: 2px solid #ffc96e;
+  outline-offset: 2px;
+}
+
+.surface-controls { margin-top: 12px; border-top: 1px solid var(--workspace-line); padding-top: 12px; }
+.surface-controls summary { cursor: pointer; min-height: 36px; line-height: 36px; }
+.workspace-inspector .surface-controls .canvasSettings {
+  position: relative;
+  inset: auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  font-weight: 600;
+}
+.workspace-inspector .canvasSettings .canvasShapeSelection { position: static; flex-direction: row; flex-wrap: wrap; width: auto; }
+.workspace-inspector .surface-controls > .click-outside { display: none; }
+.workspace-inspector .canvasSettings .rotation-readout { color: #20383d; }
+.view-options label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.brush-inspector { display: grid; gap: 9px; }
+
+#app #viewport { top: calc(var(--workspace-header-top) + 69px); }
+
+@media (max-width: 760px), (max-height: 620px) {
+  .tool-rail {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    right: max(12px, env(safe-area-inset-right));
+    max-height: none;
+    flex-direction: row;
+  }
+  .tool-rail button { flex: 1 0 53px; width: auto; min-height: 48px; }
+  .workspace-inspector {
+    top: auto;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 68px);
+    left: var(--workspace-edge);
+    width: min(305px, calc(100vw - 24px));
+    max-height: min(54dvh, calc(100dvh - 150px));
+  }
+}
+
+@media (max-width: 480px) {
+  .workspace-header { gap: 3px; padding: 4px; }
+  .workspace-title { flex-basis: 48px; }
+  .workspace-header .projects-button { padding-inline: 5px; }
+  .workspace-header .history-controls { gap: 0; }
+}

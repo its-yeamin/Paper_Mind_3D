@@ -4,6 +4,8 @@
       <h1>Paper Mind 3D</h1>
       <div class="project-start-actions">
         <button type="button" @click="mode = 'new'">New Canvas</button>
+        <load @imported="$emit('imported', $event)" />
+        <button v-if="canResume" type="button" @click="$emit('resume')">Back to sketch</button>
       </div>
 
       <section v-if="mode === 'new'" class="new-project-form">
@@ -38,13 +40,16 @@
 
 <script>
 import { pickProjectFile } from "./projectStorage.js";
+import Load from "./MenuButtons/Load.vue";
 
 export default {
   name: "ProjectStart",
+  components: { Load },
   props: {
     recentProjects: Array,
+    canResume: Boolean,
   },
-  emits: ["new-project", "open-project"],
+  emits: ["new-project", "open-project", "resume", "imported"],
   data() {
     return {
       mode: "",
@@ -79,19 +84,19 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(230, 237, 245, 0.94);
+  background: #e5efee;
 }
 
 .project-start-panel {
-  width: min(420px, calc(100vw - 32px));
+  width: min(430px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 20px;
-  border: 1px solid rgba(28, 28, 30, 0.12);
-  border-radius: 8px;
-  background: #ffffff;
-  color: #1c1c1e;
+  border: 1px solid #44646a;
+  border-radius: 12px;
+  background: #142a30;
+  color: #e8f4f3;
   max-height: calc(100dvh - 32px);
   overflow: auto;
 }
@@ -103,7 +108,8 @@ p {
 }
 
 h1 {
-  font-size: 1.2rem;
+  font-size: 1.55rem;
+  font-weight: 650;
 }
 
 h2 {
@@ -112,7 +118,7 @@ h2 {
 
 button,
 input {
-  min-height: 36px;
+  min-height: 48px;
   border: 1px solid rgba(28, 28, 30, 0.16);
   border-radius: 6px;
   background: #fff;
@@ -136,6 +142,7 @@ input {
   flex-direction: column;
   gap: 8px;
 }
+.project-start-actions button:first-child { color: #142a30; background: #91e1d0; }
 
 .recent-project {
   display: flex;

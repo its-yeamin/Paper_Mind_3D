@@ -18,6 +18,9 @@
   </div>
   <button
     class="toggle-menu"
+    type="button"
+    aria-label="Share and export"
+    :aria-expanded="show"
     @click="show = !show"
     v-bind:style="[show === true ? 'z-index: 10' : '']"
   >

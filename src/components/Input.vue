@@ -4,6 +4,8 @@
     @pointermove="handleInput"
     @pointerup="handleInput"
     @pointercancel="handleInput"
+    @lostpointercapture="handleInput"
+    @pointerleave="hidePenHover"
     @touchstart="handleInput"
     @touchmove="handleInput"
     @touchend="handleInput"
@@ -13,6 +15,7 @@
     @mouseup="handleInput"
     id="threed"
   >
+    <canvas v-show="shapeStart" ref="shapePreview" class="shape-preview" aria-hidden="true"></canvas>
     <span v-if="displayTouches">
       <svg
         v-for="item in touches"
@@ -136,6 +139,9 @@ export default {
       touches: [],
       movingCanvas: false,
       lastPenEventAt: 0,
+      activePenId: null,
+      penErasing: false,
+      shapeStart: null,
       penHover: {
         active: false,
         x: 0,
@@ -152,13 +158,29 @@ export default {
     editMode: String,
     editRadius: Number,
     editStrength: Number,
+    fingerInk: Boolean,
+    barrelErase: Boolean,
     mirror: [Boolean, String],
     stroke: [Object],
     fill: [Object],
   },
   emits: ["mouse-coordinates", "guide-finished"],
   methods: {
+    hasActivePen() {
+      return this.activePenId !== null;
+    },
+    hidePenHover(event) {
+      if (event.pointerType === "pen" && !this.hasActivePen()) this.penHover.active = false;
+    },
+    resetPenInput() {
+      if (this.hasActivePen() && !this.penErasing) this.cancelForGesture();
+      if (this.penErasing) erase.onEnd();
+      this.activePenId = null;
+      this.penErasing = false;
+      this.penHover.active = false;
+    },
     cancelForGesture() {
+      this.shapeStart = null;
       cancelGuideDraft();
       cancelStrokeEdit();
       if (!this.mouse.down) return;
@@ -185,9 +207,42 @@ export default {
         const point = ellipse
           ? new THREE.Vector2(center.x + radius.x * Math.cos(angle), center.y + radius.y * Math.sin(angle))
           : start.clone().lerp(end, t);
-        draw.onMove(point.x, point.y, 0, this.mouse.force, true);
+        draw.onMove(point.x, point.y, 0, this.mouse.force, true, true);
       }
+      draw.renderPreview();
       draw.onEnd(this.mirror);
+    },
+    previewShape() {
+      if (!this.shapeStart) return;
+      const surface = this.$refs.shapePreview;
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      if (surface.width !== width || surface.height !== height) {
+        surface.width = width;
+        surface.height = height;
+      }
+      const context = surface.getContext("2d");
+      context.clearRect(0, 0, width, height);
+      const x = (this.shapeStart.x + 1) * width / 2;
+      const y = (1 - this.shapeStart.y) * height / 2;
+      const endX = this.mouse.cx;
+      const endY = this.mouse.cy;
+      context.beginPath();
+      if (this.editMode === "line") {
+        context.moveTo(x, y);
+        context.lineTo(endX, endY);
+      } else {
+        const rx = Math.abs(endX - x) / 2;
+        const ry = Math.abs(endY - y) / 2;
+        if (rx === 0 || ry === 0) return;
+        const start = this.editMode === "arc" && endY > y ? Math.PI : 0;
+        context.ellipse((x + endX) / 2, (y + endY) / 2, rx, ry, 0,
+          start, start + (this.editMode === "arc" ? Math.PI : Math.PI * 2));
+      }
+      context.strokeStyle = "#00796b";
+      context.lineWidth = 2;
+      context.setLineDash([5, 4]);
+      context.stroke();
     },
     isPenPointer: function (event) {
       return event.pointerType === "pen" && event.isPrimary !== false;
@@ -195,13 +250,8 @@ export default {
     isPenContact: function (event) {
       if (!this.isPenPointer(event)) return false;
 
-      if (event.pressure !== undefined) {
-        return event.pressure > 0;
-      }
-
-      return event.buttons !== undefined
-        ? (event.buttons & 1) === 1
-        : event.button === 0;
+      return event.pressure > 0 || (event.buttons & 33) !== 0 ||
+        (event.type === "pointerdown" && (event.button === 0 || event.button === 5));
     },
     isPrimaryInputStart: function (event) {
       if (event.pointerType) {
@@ -487,7 +537,7 @@ export default {
         }
       }
     },
-    onMove: function (event) {
+    onMove: function (event, deferPreview = false) {
       if (
         (!event.pointerType && event.button && event.button != 0) ||
         this.toolEnabled === false
@@ -504,7 +554,8 @@ export default {
       if (this.mouse.down) {
         if (this.isPrimaryInputMove(event)) {
           if (this.editMode) {
-            if (!shapeModes.includes(this.editMode)) moveStrokeEdit(this.mouse.cx, this.mouse.cy);
+            if (shapeModes.includes(this.editMode)) this.previewShape();
+            else moveStrokeEdit(this.mouse.cx, this.mouse.cy);
             return;
           }
           if (this.guideMode) {
@@ -519,7 +570,8 @@ export default {
                   this.mouse.ty,
                   0,
                   this.mouse.force,
-                  true
+                  true,
+                  deferPreview
                 );
               } else {
                 return;
@@ -562,7 +614,7 @@ export default {
         } else {
           cancelStrokeEdit();
         }
-        this.shapeStart = undefined;
+        this.shapeStart = null;
         this.mouse.down = false;
         this.mouse.multiTouched = false;
         this.mouse.eventCancelled = false;
@@ -586,10 +638,7 @@ export default {
       }
 
       if (this.mouse.multiTouched || this.mouse.eventCancelled) {
-        if (controls.enabled === true && canvas.visible === true) {
-          controls.visible = true;
-          renderer.render(scene, camera);
-        }
+        vm.syncGuideCanvas();
         this.mouse.down = false;
         this.mouse.multiTouched = false;
         this.mouse.eventCancelled = false;
@@ -603,10 +652,7 @@ export default {
               this.movingCanvas = false;
             } else {
               draw.onEnd(this.mirror);
-              if (controls.enabled === true && canvas.visible === true) {
-                controls.visible = true;
-                renderer.render(scene, camera);
-              }
+              vm.syncGuideCanvas();
             }
             break;
           case "erase":
@@ -623,46 +669,74 @@ export default {
       this.mouse.distance = 0;
     },
     handleInput: function (event) {
-      if (!event.pointerType && this.recentlyHandledPen()) {
+      if (event.touches && (!this.fingerInk || this.hasActivePen())) return;
+      if (!event.pointerType && !event.touches && this.recentlyHandledPen()) {
         event.preventDefault();
         return;
       }
 
       if (event.pointerType) {
-        if (event.pointerType !== "pen") {
+        if (!this.isPenPointer(event)) {
           return;
         }
 
-        this.lastPenEventAt = Date.now();
+        if (event.type === "pointerdown" || this.hasActivePen()) this.lastPenEventAt = Date.now();
         this.updateMouseCoordinates(event);
-        this.updatePenHover(event);
+        if (event.type !== "lostpointercapture") this.updatePenHover(event);
 
         switch (event.type) {
           case "pointerdown":
+            if (!this.isPenContact(event)) break;
+            this.activePenId = event.pointerId;
             this.setPointerCapture(event);
-            this.onStart(event);
+            this.penErasing = this.toolEnabled && (event.button === 5 || (event.buttons & 32) !== 0 ||
+              (this.barrelErase && (event.buttons & 2) !== 0));
+            if (this.penErasing) erase.onStart(this.mouse.cx, this.mouse.cy);
+            else this.onStart(event);
             break;
-          case "pointermove":
+          case "pointermove": {
+            if (event.pointerId !== this.activePenId) break;
+            if (this.penErasing) {
+              if (this.isPenContact(event)) erase.onMove(this.mouse.cx, this.mouse.cy);
+              else this.resetPenInput();
+              break;
+            }
             if (this.mouse.down && !this.isPenContact(event)) {
               this.onEnd(event);
               break;
             }
-            this.onMove(event);
+            const samples = event.getCoalescedEvents?.();
+            if (samples?.length && this.selectedTool === "draw" && !this.editMode && !this.guideMode) {
+              for (const sample of samples) {
+                this.updateMouseCoordinates(sample);
+                this.onMove(sample, true);
+              }
+              draw.renderPreview();
+              this.updateMouseCoordinates(event);
+            } else {
+              this.onMove(event);
+            }
             break;
+          }
           case "pointerup":
+            if (event.pointerId !== this.activePenId) break;
             if (this.toolEnabled === false) {
               this.$emit("mouse-coordinates", {
                 x: this.mouse.tx,
                 y: this.mouse.ty,
               });
             }
+            if (this.penErasing) erase.onEnd();
+            else this.onEnd(event);
+            this.activePenId = null;
+            this.penErasing = false;
             this.releasePointerCapture(event);
-            this.onEnd(event);
             break;
           case "pointercancel":
+          case "lostpointercapture":
+            if (event.pointerId !== this.activePenId) break;
+            this.resetPenInput();
             this.releasePointerCapture(event);
-            this.cancelForGesture();
-            this.penHover.active = false;
             break;
           default:
           //nothing;
@@ -769,4 +843,5 @@ export default {
   background-color: rgba(255, 232, 179, 0.32);
   box-shadow: 0 0 0 4px rgba(255, 232, 179, 0.16);
 }
+.shape-preview { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 </style>

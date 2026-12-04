@@ -7,8 +7,6 @@
     :cameraZoomPercent="cameraZoomPercent"
     @camera-zoom="setCameraZoom"
   />
-  <tool-selector v-if="!viewOnly" @selected-tool="setSelectedTool" :selectedTool="tool" />
-  <line-settings v-if="!viewOnly" ref="brushSettings" @stroke="setStroke" @fill="setFill" :selectedTool="tool" />
   <transorm-toolbar
     :top="transformToolbar.top"
     :left="transformToolbar.left"
@@ -16,7 +14,21 @@
     :display="transformToolbar.display"
     :selectedTool="tool"
   />
-  <undo-redo v-show="!viewOnly" @selected-tool="setSelectedTool" ref="undoRedo" />
+  <header v-show="!projectStartVisible" class="workspace-header">
+    <button v-if="!viewOnly" class="projects-button" type="button" @click="showProjects">Projects</button>
+    <a v-else class="projects-button" :href="baseUrl">Open editor</a>
+    <div class="workspace-title">
+      <strong>{{ projectTitle }}</strong>
+      <span>{{ toolLabel }}</span>
+    </div>
+    <undo-redo v-show="!viewOnly" @selected-tool="setSelectedTool" ref="undoRedo" />
+    <button class="header-button" type="button" :aria-pressed="editorPanel === 'view'"
+      @click="toggleEditorPanel('view')">View</button>
+    <div class="workspace-share"><Share @modal-set="setModal" @preview="setPreview" ref="share" /></div>
+    <div v-if="!viewOnly" class="workspace-menu"><Menu @modal-set="setModal" @imported="openImportedProject" ref="dotdotdot" /></div>
+  </header>
+  <workspace-tools v-if="!projectStartVisible && !viewOnly" :active="editorPanel || workspaceTool"
+    @choose="chooseWorkspaceTool" />
   <Input
     ref="drawingInput"
     @mouse-coordinates="setMouseCoordinates"
@@ -31,52 +43,64 @@
     :edit-mode="editMode"
     :edit-radius="editRadius"
     :edit-strength="editStrength"
+    :finger-ink="fingerInk"
+    :barrel-erase="barrelErase"
     @guide-finished="finishGuideMode"
   />
-  <Canvas
-    ref="raycastCanvas"
-    @selected-canvas-shape="setSelectedCanvasShape"
-    @toggle-stroke-plane-restore="toggleStrokePlaneRestore"
-    @set-tool-enabled="setToolEnabled"
-    @set-camera-home="setCameraHome"
-    :selectedShape="canvasShape"
-    :selectedTool="tool"
-    :stroke-plane-restore-enabled="strokePlaneRestoreEnabled"
-    :mirror="mirror"
-    :mouse="mouse"
-  />
-  <Menu v-if="!viewOnly" @modal-set="setModal" @projects="showProjects" ref="dotdotdot" />
-  <Share @modal-set="setModal" @preview="setPreview" ref="share" />
-  <show-tutorial v-if="!viewOnly" @modal-set="setModal" :show="showTutorialButton" />
-  <a v-if="viewOnly" class="exit-view" :href="baseUrl">Open editor</a>
-  <drawing-guides v-if="!projectStartVisible && !viewOnly" :open="editorPanel === 'guides'"
-    :mode="guideMode" :smoothing="strokeSmoothing" :mirror="mirror"
-    @toggle="toggleEditorPanel('guides')" @mode="setGuideMode" @smoothing="strokeSmoothing = $event" @mirror="mirror = $event" />
-  <camera-shots v-if="!projectStartVisible" :open="editorPanel === 'shots'"
-    @toggle="toggleEditorPanel('shots')" />
-  <stroke-tools v-if="!projectStartVisible && !viewOnly" :open="editorPanel === 'edit'"
-    :mode="editMode" :radius="editRadius" :strength="editStrength" :stroke="stroke" :fill="fill"
-    @toggle="toggleEditorPanel('edit')" @mode="setEditMode"
-    @radius="editRadius = $event" @strength="editStrength = $event" />
-  <stage-tools v-if="!projectStartVisible && !viewOnly" :open="editorPanel === 'stage'"
-    @toggle="toggleEditorPanel('stage')" />
+  <aside v-show="!projectStartVisible && editorPanel" class="workspace-inspector" aria-label="Tool settings">
+    <div class="inspector-heading">
+      <h2>{{ panelTitle }}</h2>
+      <button type="button" class="close-inspector" aria-label="Close tool settings"
+        @click="toggleEditorPanel(editorPanel)">×</button>
+    </div>
+    <div class="inspector-content">
+      <line-settings v-if="!viewOnly" v-show="editorPanel === 'brush'" ref="brushSettings"
+        @stroke="setStroke" @fill="setFill" />
+      <button v-if="editorPanel === 'brush'" type="button" :aria-pressed="editMode === 'sample'"
+        @click="setEditMode(editMode === 'sample' ? '' : 'sample')">Sample brush</button>
+      <drawing-guides v-if="!viewOnly" :open="editorPanel === 'surface'"
+        :mode="guideMode" :smoothing="strokeSmoothing" :mirror="mirror"
+        @mode="setGuideMode" @smoothing="strokeSmoothing = $event" @mirror="mirror = $event" />
+      <details v-show="editorPanel === 'surface'" class="surface-controls">
+        <summary>Base canvas controls</summary>
+        <Canvas
+          ref="raycastCanvas"
+          @selected-canvas-shape="setSelectedCanvasShape"
+          @toggle-stroke-plane-restore="toggleStrokePlaneRestore"
+          @set-tool-enabled="setToolEnabled"
+          @set-camera-home="setCameraHome"
+          :selectedShape="canvasShape"
+          :selectedTool="tool"
+          :stroke-plane-restore-enabled="strokePlaneRestoreEnabled"
+          :mirror="mirror"
+          :mouse="mouse"
+        />
+      </details>
+      <camera-shots :open="editorPanel === 'shots'" :read-only="viewOnly" />
+      <stroke-tools v-if="!viewOnly" :section="strokeSection"
+        :mode="editMode" :radius="editRadius" :strength="editStrength" :stroke="stroke" :fill="fill"
+        @mode="setEditMode" @radius="editRadius = $event" @strength="editStrength = $event" />
+      <stage-tools v-if="!viewOnly && !projectStartVisible" :open="editorPanel === 'stage'" />
+      <div v-if="editorPanel === 'view'" class="view-options">
+        <button type="button" :aria-pressed="gridGuideVisible" @click="toggleGridGuide">Grid overlay</button>
+        <button v-if="viewOnly" type="button" @click="editorPanel = 'shots'">Camera shots</button>
+        <template v-else>
+          <label><input v-model="fingerInk" type="checkbox" /> Draw with a finger</label>
+          <label><input v-model="barrelErase" type="checkbox" /> Pen button erases</label>
+          <p>{{ fingerInk ? "Drag with two fingers to orbit." : "Drag with one finger to orbit." }} Pinch to zoom.</p>
+        </template>
+      </div>
+    </div>
+  </aside>
   <project-start
     v-if="projectStartVisible"
     :recentProjects="recentProjects"
+    :can-resume="projectLoaded"
     @new-project="startNewProject"
     @open-project="openProject"
+    @resume="projectStartVisible = false"
+    @imported="openImportedProject"
   />
-  <button
-    class="grid-guide-toggle"
-    v-bind:class="[gridGuideVisible ? 'active' : '']"
-    @click="toggleGridGuide"
-    title="3D grid guide"
-  >
-    Grid
-  </button>
-  <!-- <div>
-    <a id="ar" rel="ar"><img src="@/assets/icons/AR.png" /></a>
-  </div> -->
 </template>
 
 <script>
@@ -87,9 +111,9 @@ CameraControls.install({ THREE: THREE });
 import InfiniteGridHelper from "./components/InfiniteGridHelper.js";
 
 import Input from "./components/Input.vue";
-import ToolSelector from "./components/ToolSelector.vue";
+import WorkspaceTools from "./components/WorkspaceTools.vue";
 import ViewportCube from "./components/ViewportCube.vue";
-import UndoRedo, { undoManager } from "./components/UndoRedo.vue";
+import UndoRedo from "./components/UndoRedo.vue";
 import TransormToolbar from "./components/TransformToolbar.vue";
 import { select } from "./components/select.js";
 import LineSettings from "./components/LineSettings.vue";
@@ -99,7 +123,6 @@ import Canvas from "./components/Canvas.vue";
 import { controls, canvas } from "./components/Canvas.vue";
 import Modal from "./components/Modal.vue";
 import VideoExportPreview from "./components/VideoExportPreview.vue";
-import ShowTutorial from "./components/ShowTutorial.vue";
 import ProjectStart from "./components/ProjectStart.vue";
 import DrawingGuides from "./components/DrawingGuides.vue";
 import CameraShots from "./components/CameraShots.vue";
@@ -111,6 +134,7 @@ import { readViewLink } from "./components/viewLinks.js";
 import { cancelStrokeEdit, clearSelection } from "./components/strokeEditing.js";
 import { drawingSurface } from "./components/stage.js";
 import { activeGuide, activateGuide, cancelGuideDraft, clearLoftSelection, GUIDE_LAYER } from "./components/drawingGuides.js";
+import "./workspace.css";
 import {
   createNewProject,
   listRecentProjects,
@@ -147,13 +171,16 @@ export let cameraHomeTarget = new THREE.Vector3(0, 0, 0);
 
 var main, clock, gridGuide;
 var touchPointers = new Map();
+const panelTitles = { erase: "Eraser", select: "Selection", shape: "Shapes", sculpt: "Liquify",
+  surface: "Drawing surface", brush: "Brush", stage: "Scene", shots: "Camera shots", view: "View and input" };
+const editingPanels = ["erase", "select", "shape", "sculpt"];
 
 export default {
   name: "App",
   components: {
     Input,
     LineSettings,
-    ToolSelector,
+    WorkspaceTools,
     TransormToolbar,
     ViewportCube,
     UndoRedo,
@@ -162,7 +189,6 @@ export default {
     Canvas,
     Modal,
     VideoExportPreview,
-    ShowTutorial,
     ProjectStart,
     DrawingGuides,
     CameraShots,
@@ -175,7 +201,6 @@ export default {
       toolEnabled: true,
       canvasShape: "plane",
       multitouch: "canvas",
-      toolHistory: ["draw"],
       stroke: {}, //filled by the component on mount
       fill: {}, //filled by the component on mount
       mirror: false,
@@ -187,7 +212,6 @@ export default {
       canvasTransformEnabled: true,
       modalProp: { show: false, mode: "about" },
       previewing: false,
-      showTutorialButton: true,
       mouse: {},
       gridGuideVisible: false,
       projectStartVisible: true,
@@ -196,6 +220,11 @@ export default {
       guideMode: "",
       strokeSmoothing: 0,
       editorPanel: "",
+      workspaceTool: "ink",
+      projectTitle: "Paper Mind 3D",
+      projectLoaded: false,
+      fingerInk: localStorage.getItem("paper-mind-finger-ink") !== "false",
+      barrelErase: localStorage.getItem("paper-mind-barrel-erase") !== "false",
       viewOnly: false,
       baseUrl: process.env.BASE_URL,
       editMode: "",
@@ -210,12 +239,28 @@ export default {
     };
   },
   emits: ["modal-set", "selected-canvas-shape"],
+  computed: {
+    panelTitle() { return panelTitles[this.editorPanel]; },
+    strokeSection() { return editingPanels.includes(this.editorPanel) ? this.editorPanel : ""; },
+    toolLabel() {
+      if (this.viewOnly) return "3D preview";
+      if (this.guideMode) return { sketch: "Sketch surface", bend: "Bend surface", loft: "Choose loft curves" }[this.guideMode];
+      if (this.editMode) return { line: "Line", arc: "Arc", ellipse: "Ellipse", select: "Select",
+        lasso: "Lasso", push: "Push", pinch: "Pinch", comb: "Comb", partial: "Partial erase", sample: "Sample brush" }[this.editMode];
+      return this.tool === "erase" ? "Erase" : "Ink";
+    },
+  },
+  watch: {
+    fingerInk(value) { localStorage.setItem("paper-mind-finger-ink", String(value)); },
+    barrelErase(value) { localStorage.setItem("paper-mind-barrel-erase", String(value)); },
+  },
   methods: {
     init: function () {
       loadGeometryKernel();
       CameraControls.install({ THREE: THREE });
       main = document.getElementById("threed");
       main.addEventListener("pointerdown", stopShots);
+      window.addEventListener("keydown", this.handleWorkspaceKey);
 
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setClearColor(0x000000, 0); // the default
@@ -487,6 +532,11 @@ export default {
     },
     handleCanvasTouchStart: function (event) {
       if (event.touches.length !== 2 || !cameraControls?.enabled) return;
+      if (this.$refs.drawingInput.hasActivePen() || window.PointerEvent) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       this.$refs.drawingInput.cancelForGesture();
 
       const gesture = this.getTwoFingerGesture(event);
@@ -500,6 +550,11 @@ export default {
       event.stopImmediatePropagation();
     },
     handleCanvasTouchMove: function (event) {
+      if (event.touches.length >= 2 && window.PointerEvent) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (!this.touchGesture.active || event.touches.length !== 2) return;
 
       const gesture = this.getTwoFingerGesture(event);
@@ -508,6 +563,7 @@ export default {
       event.stopImmediatePropagation();
     },
     handleCanvasTouchEnd: function (event) {
+      if (window.PointerEvent) return;
       if (!this.touchGesture.active) return;
 
       this.touchGesture.active = false;
@@ -516,16 +572,18 @@ export default {
     },
     handleCanvasPointerDown: function (event) {
       if (event.pointerType !== "touch" || !cameraControls?.enabled) return;
+      if (this.$refs.drawingInput.hasActivePen()) return;
 
       touchPointers.set(event.pointerId, {
         x: event.clientX,
         y: event.clientY,
       });
 
-      if (touchPointers.size < 2) return;
+      if (touchPointers.size < 2 && this.fingerInk) return;
       this.$refs.drawingInput.cancelForGesture();
 
-      const gesture = this.getPointerGesture();
+      const gesture = touchPointers.size >= 2 ? this.getPointerGesture()
+        : { x: event.clientX, y: event.clientY, distance: 0 };
       this.touchGesture = {
         active: true,
         x: gesture.x,
@@ -545,9 +603,14 @@ export default {
         y: event.clientY,
       });
 
-      if (touchPointers.size < 2) return;
+      if (this.$refs.drawingInput.hasActivePen()) {
+        this.touchGesture.active = false;
+        return;
+      }
+      if (touchPointers.size < 2 && this.fingerInk) return;
 
-      const gesture = this.getPointerGesture();
+      const gesture = touchPointers.size >= 2 ? this.getPointerGesture()
+        : { x: event.clientX, y: event.clientY, distance: 0 };
       if (this.touchGesture.active) {
         this.applyCameraGesture(gesture);
       } else {
@@ -564,7 +627,7 @@ export default {
     handleCanvasPointerEnd: function (event) {
       if (event.pointerType !== "touch") return;
 
-      const wasCameraGesture = this.touchGesture.active && touchPointers.size >= 2;
+      const wasCameraGesture = this.touchGesture.active && (touchPointers.size >= 2 || !this.fingerInk);
       touchPointers.delete(event.pointerId);
 
       if (touchPointers.size < 2) {
@@ -579,6 +642,7 @@ export default {
     resetCanvasPointerGesture: function () {
       touchPointers.clear();
       this.touchGesture.active = false;
+      this.$refs.drawingInput?.resetPenInput();
     },
     handleVisibilityChange: function () {
       if (document.hidden) {
@@ -591,6 +655,7 @@ export default {
           const project = await readViewLink();
           restoreProject(project);
           this.viewOnly = true;
+          this.projectTitle = "Shared sketch";
           this.projectStartVisible = false;
           document.getElementById("app").classList.add("viewer-only");
           canvas.visible = false;
@@ -611,16 +676,29 @@ export default {
       this.editorPanel = "";
       this.setEditMode("");
       this.setGuideMode("");
+      clearSelection();
       this.loadProjectStart();
+    },
+    openImportedProject(name) {
+      this.projectTitle = name;
+      this.projectLoaded = true;
+      this.chooseWorkspaceTool("ink");
+      this.projectStartVisible = false;
     },
     startNewProject: function ({ name, fileHandle }) {
       createNewProject(name, fileHandle).then(() => {
+        this.projectTitle = name;
+        this.projectLoaded = true;
+        this.chooseWorkspaceTool("ink");
         this.projectStartVisible = false;
       });
     },
     openProject: function (id) {
       openRecentProject(id).then((opened) => {
         if (opened) {
+          this.projectTitle = this.recentProjects.find(project => project.id === id)?.name || "Sketch";
+          this.projectLoaded = true;
+          this.chooseWorkspaceTool("ink");
           this.projectStartVisible = false;
         }
       });
@@ -707,81 +785,73 @@ export default {
         renderer.render(scene, camera);
       }
     },
-    setSelectedTool: function (val) {
-      this.setGuideMode("");
-      this.setEditMode("");
-      if (this.tool === val) return;
-      this.tool = val;
-
-      if (this.tool === "erase") {
-        canvas.visible = false;
-        controls.visible = false;
-        renderer.render(scene, camera);
-      } else if (this.tool === "draw") {
-        if (this.$.refs.raycastCanvas.visible === true) {
-          canvas.visible = true;
-        } else {
-          canvas.visible = false;
-        }
-        if (
-          this.$.refs.raycastCanvas.transformationEnabled === true &&
-          this.$.refs.raycastCanvas.visible === true
-        ) {
-          controls.visible = true;
-        } else {
-          controls.visible = false;
-        }
-        renderer.render(scene, camera);
+    setSelectedTool(val) {
+      this.chooseWorkspaceTool(val === "erase" ? "erase" : val === "select" ? "select" : "ink");
+    },
+    chooseWorkspaceTool(tool) {
+      if (["brush", "stage", "shots"].includes(tool)) {
+        this.toggleEditorPanel(tool);
+        return;
       }
-
-      this.toolHistory.push(val);
-      if (this.toolHistory.length > 2) {
-        this.toolHistory.shift();
+      const current = this.workspaceTool === tool;
+      if (current && this.editorPanel === tool) {
+        this.toggleEditorPanel(tool);
+        return;
       }
-
-      let current = val;
-      let previous = this.toolHistory[0];
-
-      undoManager.add({
-        undo: function () {
-          vm.setSelectedTool(previous);
-        },
-        redo: function () {
-          vm.setSelectedTool(current);
-        },
-      });
-
-      this.$.refs.undoRedo.updateUi();
+      if (!current || tool === "ink") {
+        this.setGuideMode("");
+        this.setEditMode({ select: "select", shape: "line", sculpt: "push" }[tool] || "");
+      }
+      this.workspaceTool = tool;
+      this.tool = tool === "erase" ? "erase" : "draw";
+      if (this.editorPanel === "shots") stopShots();
+      this.editorPanel = tool === "ink" ? "" : tool;
       this.syncGuideCanvas();
+    },
+    handleWorkspaceKey(event) {
+      if (this.projectStartVisible || event.target?.matches?.("input, textarea, select, [contenteditable]")) return;
+      if (event.key === "Escape" && this.editorPanel) {
+        this.toggleEditorPanel(this.editorPanel);
+      } else if (!this.viewOnly && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) this.$refs.undoRedo.redo();
+        else this.$refs.undoRedo.undo();
+      } else if (!this.viewOnly && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        const tool = { d: "ink", e: "erase", v: "select" }[event.key.toLowerCase()];
+        if (tool && this.workspaceTool !== tool) this.chooseWorkspaceTool(tool);
+      }
     },
     setGuideMode(mode) {
       cancelGuideDraft();
       if (mode !== "loft") clearLoftSelection();
-      if (mode && this.tool !== "draw") this.setSelectedTool("draw");
+      if (mode) {
+        this.tool = "draw";
+        this.setEditMode("");
+      }
       this.guideMode = mode;
     },
     finishGuideMode() {
-      this.setSelectedTool("draw");
+      this.setGuideMode("");
+      this.syncGuideCanvas();
     },
     setEditMode(mode) {
       cancelStrokeEdit();
+      if (mode === "sample") this.setGuideMode("");
       this.editMode = mode;
     },
     toggleEditorPanel(panel) {
       const next = this.editorPanel === panel ? "" : panel;
-      if (next !== "guides") this.setGuideMode("");
       if (next !== "shots") stopShots();
-      if (next !== "edit") {
-        this.setEditMode("");
-        clearSelection();
-      }
+      if (next !== "brush" && this.editMode === "sample") this.setEditMode("");
       this.editorPanel = next;
+      this.syncGuideCanvas();
     },
     syncGuideCanvas() {
       const editor = this.$refs.raycastCanvas;
-      const usesCanvas = drawingSurface(canvas) === canvas;
+      const usesCanvas = !this.viewOnly && drawingSurface(canvas) === canvas;
       canvas.visible = usesCanvas && this.tool !== "erase" && editor.visible;
-      controls.visible = usesCanvas && this.tool === "draw" && editor.visible && editor.transformationEnabled;
+      controls.visible = usesCanvas && this.editorPanel === "surface" && this.tool === "draw" &&
+        editor.visible && editor.transformationEnabled;
       renderer.render(scene, camera);
     },
     setToolEnabled: function (val) {
@@ -881,25 +951,9 @@ export default {
     vm = this;
     this.init();
     this.animate();
-
-    // this.mirror = "x";
-
     this.cameraResetDisabled = false; //this is an override, I'm not quite sure what sets it to true on mount
-
-    //check if we need to display the tutorial
-    if (localStorage.getItem("tut02") === null) {
-      localStorage.setItem("tut02", 0);
-      this.showTutorialButton = true;
-    } else {
-      let count = parseInt(window.localStorage.tut02);
-      localStorage.setItem("tut02", ++count);
-      if (count + 1 <= 5) {
-        this.showTutorialButton = true;
-      } else {
-        this.showTutorialButton = false;
-      }
-    }
   },
+  beforeUnmount() { window.removeEventListener("keydown", this.handleWorkspaceKey); },
 };
 </script>
 
@@ -979,50 +1033,12 @@ a:hover {
   color: #ff8400;
 }
 
-.grid-guide-toggle {
-  position: absolute;
-  z-index: 2;
-  right: 12px;
-  top: 274px;
-  height: 32px;
-  border: none;
-  border-radius: 16px;
-  background-color: #fff;
-  color: #1c1c1e;
-  filter: drop-shadow(0px 4px 14px rgba(0, 0, 0, 0.1));
-  font-size: 0.72em;
-  padding: 0 10px;
-}
-
-.grid-guide-toggle.active {
-  background-color: #ffe8b3;
-}
-.viewer-only .canvasSettings, .viewer-only .grid-guide-toggle { display: none; }
-.exit-view { position: absolute; z-index: 8; left: 12px; bottom: 12px; padding: 10px 12px; border-radius: 6px; background: #fff; }
 .paper-mind-ar { position: fixed; z-index: 1002; left: 12px; right: 12px; bottom: 12px; padding: 12px; border-radius: 8px; background: #fff; color: #242424; }
 .paper-mind-ar button { min-height: 44px; margin-left: 12px; }
 
 @media (min-width: 320px) and (max-width: 480px) {
-  #viewport {
-    display: none;
-  }
-
-  .lineSettings {
-    display: none;
-  }
-
   .soapbar {
     display: none;
-  }
-
-  .grid-guide-toggle {
-    top: 12px;
-    right: 12px;
-  }
-
-  .canvasSettings {
-    top: auto;
-    bottom: 12px;
   }
 }
 </style>

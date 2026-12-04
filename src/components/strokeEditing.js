@@ -10,7 +10,7 @@ let gesture;
 let overlays = [];
 let transform;
 const editor = () => vm.$refs.raycastCanvas;
-const strokes = () => editor().getStrokeObjects();
+const strokes = () => vm?.$refs.raycastCanvas?.getStrokeObjects() || [];
 const getObject = id => scene.getObjectByProperty("uuid", id);
 const selected = () => strokes().filter(object => object.visible && selection.has(object.uuid));
 const ndc = (x, y) => new THREE.Vector2(x / window.innerWidth * 2 - 1, 1 - y / window.innerHeight * 2);

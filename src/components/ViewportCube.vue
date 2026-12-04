@@ -9,7 +9,7 @@
     @mouseup="handleInput"
     id="viewport"
   >
-    <canvas id="viewportCanvas"></canvas>
+    <canvas id="viewportCanvas" ref="cube"></canvas>
     <span
       class="reset-camera"
       @click="resetCamera()"
@@ -111,30 +111,13 @@ export default {
       this.setZoomPercent(value);
     },
     updateMouseCoordinates: function (event) {
-      if (event.touches) {
-        this.mouse.tx =
-          ((event.changedTouches[0].pageX - window.innerWidth + 12 + 150) /
-            150) *
-            2 -
-          1;
-        this.mouse.ty = -(event.changedTouches[0].pageY / 150) * 2 + 1;
-        this.mouse.cx = event.changedTouches[0].pageX;
-        this.mouse.cy = event.changedTouches[0].pageY;
-
-        if (event.touches[0] && event.touches[0]["force"] !== undefined) {
-          this.mouse.force = event.touches[0]["force"];
-        } else {
-          this.mouse.force = 0;
-        }
-      } else {
-        if (event.button == 0) {
-          this.mouse.tx =
-            ((event.clientX - window.innerWidth + 12 + 150) / 150) * 2 - 1;
-          this.mouse.ty = -(event.clientY / 150) * 2 + 1;
-          this.mouse.cx = event.clientX - window.innerWidth + 12 + 150;
-          this.mouse.cy = event.clientY;
-        }
-      }
+      const point = event.changedTouches?.[0] || event;
+      const rect = this.$refs.cube.getBoundingClientRect();
+      this.mouse.cx = point.clientX;
+      this.mouse.cy = point.clientY;
+      this.mouse.tx = ((point.clientX - rect.left) / rect.width) * 2 - 1;
+      this.mouse.ty = 1 - ((point.clientY - rect.top) / rect.height) * 2;
+      this.mouse.force = point.force || 0;
     },
     render: function () {
       viewPortRenderer.render(viewPortScene, viewPortCamera);
@@ -145,8 +128,8 @@ export default {
         alpha: true,
         canvas: document.getElementById("viewportCanvas"),
       });
-      viewPortRenderer.setPixelRatio(window.devicePixelRatio);
-      viewPortRenderer.setSize(150, 150);
+      viewPortRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      viewPortRenderer.setSize(150, 150, false);
 
       viewPortCamera = new THREE.OrthographicCamera();
       viewPortCamera.position.set(0, 0, 10);
@@ -400,6 +383,7 @@ export default {
   top: 0;
   right: 12px;
   z-index: 2;
+  touch-action: none;
 }
 
 #viewportCanvas {
@@ -470,5 +454,9 @@ export default {
   text-align: center;
   padding: 0 4px;
   outline: none;
+}
+@media (max-width: 480px) {
+  #viewport, #viewportCanvas { width: 96px; height: 96px; }
+  .camera-zoom-control { top: 98px; }
 }
 </style>

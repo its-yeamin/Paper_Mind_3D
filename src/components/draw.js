@@ -146,10 +146,10 @@ let draw = {
             // }
 
         }
-        move(x, y, z, force, unproject) {
+        move(x, y, z, force, unproject, deferPreview = false) {
 
             if (this.stroke.show_stroke === false && this.fill.show_fill === false) return
-            this.addVertex(x, y, z, force, unproject)
+            this.addVertex(x, y, z, force, unproject, deferPreview)
         }
         end_internal(mirrorOn, render, center = true) {
             scene.add(this.mesh);
@@ -255,7 +255,7 @@ let draw = {
             window.dispatchEvent(new CustomEvent("penzil-project-change"));
 
         }
-        addVertex(x, y, z, force, unproject) {
+        addVertex(x, y, z, force, unproject, deferPreview) {
 
             var v3 = new THREE.Vector3(x, y, z);
             if (unproject) {
@@ -316,7 +316,7 @@ let draw = {
                     this.geometry.attributes.position.count = this.geometry.attributes.position.count + 3
                     this.geometry.attributes.position.needsUpdate = true;
 
-                    if (this.geometry.attributes.position.count > 3 && this.fill != false) {
+                    if (this.geometry.attributes.position.count > 3 && this.fill.show_fill) {
                         let vert = this.geometry.attributes.position.array;
                         this.fillGeometry.setAttribute('position', new THREE.BufferAttribute(vert, 3));
                         this.fillGeometry.attributes.position.needsUpdate = true;
@@ -352,6 +352,10 @@ let draw = {
                 this.geometry.attributes.position.needsUpdate = true;
 
             }
+            if (!deferPreview) this.renderPreview();
+        }
+        renderPreview() {
+            if (this.geometry.attributes.position.array.length < 6) return;
             this.setGeometry();
             renderer.autoClear = false;
             renderer.clearDepth();
@@ -481,9 +485,12 @@ let draw = {
         this.l.smoothing = smoothing;
         this.l.start(mirrorOn);
     },
-    onMove: function (x, y, z, force, unproject) {
+    onMove: function (x, y, z, force, unproject, deferPreview) {
         if (!this.l) return;
-        this.l.move(x, y, z, force, unproject);
+        this.l.move(x, y, z, force, unproject, deferPreview);
+    },
+    renderPreview() {
+        this.l?.renderPreview();
     },
     onEnd: function (mirrorOn) {
         if (!this.l) return;

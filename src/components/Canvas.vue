@@ -53,6 +53,7 @@
       <span class="icon-and-label shape-text-icon" v-if="shape === 'sweep-variable'"
         >Var</span
       >
+      <span class="icon-and-label shape-text-icon" v-if="['cone', 'pyramid', 'ring'].includes(shape)">{{ shape }}</span>
     </span>
     <span
       class="canvas-button transform-mode"
@@ -68,7 +69,6 @@
       >
         <img src="@/assets/icons/translate.svg" alt="Move mode" />
       </span>
-      <span class="icon-and-label shape-text-icon" v-if="['cone', 'pyramid', 'ring'].includes(shape)">{{ shape }}</span>
       <span
         class="icon-and-label"
         v-bind:class="[mode === 'scale' ? 'active' : '']"

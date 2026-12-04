@@ -1,6 +1,6 @@
 
 <template>
-  <div>
+  <div class="history-controls" role="group" aria-label="History">
     <button @click="undo" :disabled="undoDisabled">
       <img src="@/assets/icons/undo.svg" alt="undo" />
     </button>
